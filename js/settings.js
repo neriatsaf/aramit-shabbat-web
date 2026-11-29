@@ -1,7 +1,7 @@
 /* פשיטא: sheets (settings, about, the first opening), backup and restore, protecting the progress, the daily
    reminder, the iPhone hint, and the cloud backup (sync.js) */
 import './wordle.js';   /* first: keeps the modules running in order */
-import { $, APP_URL, BETA, CN, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track } from './state.js';
+import { $, APP_URL, BETA, CN, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track, STUDY_N } from './state.js';
 import { dayOf, studyMode, xwStreakInfo } from './learn.js';
 import { restoreTq, startDaily } from './quiz.js';
 import { BK, XKEY, keyLetter, openArchWD, openArchXW, openArchive, restoreXw, xwEdition, xwStale } from './xw.js';
@@ -330,6 +330,8 @@ function syncRedraw() {
 function openSettings(confirmReset) {
   const st = stats(D.concat(CN)), r = S.settings.remind || { on: false, h: 20, m: 0 }, native = !!plug('App');
   openSheet('<div class="row between shead"><h2>הגדרות</h2><button class="link" id="s-close">סגירה</button></div>' +
+    /* the cloud backup first: further down the list it was missed (owner, 29.11.2026) */
+    (SYNC && SYNC.configured() ? '<div class="field" id="s-sync">' + syncHtml() + '</div>' : '') +
     '<div class="field"><span class="label">ערכים חדשים ביום</span><div class="seg" id="s-npd">' + [5, 10, 20, 30, 50].map(n => '<button data-v="' + n + '" aria-pressed="' + (S.settings.newPerDay === n) + '">' + n + '</button>').join('') + '</div></div>' +
     '<div class="field"><span class="label">אופן התרגול בלימוד</span><div class="seg" id="s-smode">' + [['mix', 'משולב'], ['flip', 'כרטיסיות'], ['mcq', 'אמריקאי']].map(o => '<button data-v="' + o[0] + '" aria-pressed="' + (studyMode() === o[0]) + '">' + o[1] + '</button>').join('') + '</div>' +
     '<p class="small muted">' + { mix: 'מילים בתחילת הדרך נשאלות עם ארבע תשובות, ומילים שכבר יציבות אצלך שלושה ימים ומעלה בכרטיס שהופכים. בכל סבב קודם הכרטיסים ואחר כך השאלות והמילים החדשות.', flip: 'כל החזרות בכרטיס שהופכים: נזכרים בעצמך ואומרים אם ידעת.', mcq: 'כל החזרות בשאלות עם ארבע תשובות. מילה נעשית ידועה לפי מידת היציבות שלה בזיכרון.' }[studyMode()] + '</p></div>' +
@@ -346,7 +348,6 @@ function openSettings(confirmReset) {
     '<input type="file" id="s-file" accept=".json,application/json,text/plain" hidden>' +
     '<p class="small muted">קובץ הגיבוי כולל את ההתקדמות, המועדפים, רשימת הטעויות, השיאים, ההגדרות והפירושים שערכת.</p>' +
     '<button class="link start" id="s-text">גיבוי ושחזור כטקסט</button></div>' +
-    (SYNC && SYNC.configured() ? '<div class="field" id="s-sync">' + syncHtml() + '</div>' : '') +
     betaLabHtml() +
     '<button class="btn line wide" id="s-help">איך לומדים באפליקציה</button>' +
     '<a class="btn line wide" id="s-feedback" href="' + feedbackUrl() + '">דיווח על טעות</a>' +
@@ -354,7 +355,7 @@ function openSettings(confirmReset) {
       ? '<div class="note">האיפוס ימחק את ההתקדמות ב־' + st.seen + ' ערכים, את המועדפים, את רשימת הטעויות, את השיאים ואת הפירושים שערכת. אי אפשר לבטל אותו.</div><div class="two"><button class="btn bad" id="s-reset-yes">למחוק הכול</button><button class="btn ghost" id="s-reset-no">ביטול</button></div>'
       : '<button class="btn line wide" id="s-reset">איפוס כל ההתקדמות</button>') +
     '<div class="stack small muted"><p><b>על האפליקציה</b></p>' +
-    '<p>המאגר כולל ' + D.length + ' ערכים. ' + CORE_N + ' מהם הם המאגר הנבחר: מילים וביטויים בארמית שמופיעים בגמרא של מסכת שבת שלוש פעמים ומעלה, והספירה שלהם היא בגמרא בלבד. שאר ' + (D.length - CORE_N) + ' הערכים הם המאגר המורחב מכל 24 הפרקים: מילים ארמיות, פעלים, מונחים ושמות של חפצים וצמחים, מן המשנה ומן הגמרא, וביניהם ' + D.filter(e => e.rare).length + ' מילים נדירות שמופיעות פעם או פעמיים בלבד. מספר ההופעות נספר לפי צורת הכתיב, כולל אותיות השימוש.</p>' +
+    '<p>המאגר כולל ' + STUDY_N + ' ערכים. ' + CORE_N + ' מהם הם המאגר הנבחר: מילים וביטויים בארמית שמופיעים בגמרא של מסכת שבת שלוש פעמים ומעלה, והספירה שלהם היא בגמרא בלבד. שאר ' + (STUDY_N - CORE_N) + ' הערכים הם המאגר המורחב מכל 24 הפרקים: מילים ארמיות, פעלים, מונחים ושמות של חפצים וצמחים, מן המשנה ומן הגמרא, וביניהם ' + D.filter(e => e.rare).length + ' מילים נדירות שמופיעות פעם או פעמיים בלבד. מספר ההופעות נספר לפי צורת הכתיב, כולל אותיות השימוש.</p>' +
     (BK.length ? '<p>בתשחץ, היומי והאישי, משולבים גם ' + BK.length + ' מושגי יסוד מעולם התורה, הש"ס, הראשונים והישיבות. הם לא חלק מן המילון של מסכת שבת ואינם נספרים בו.</p>' : '') +
     (CN.length ? '<p>מילון המושגים כולל ' + CN.length + ' מושגים מן המשנה ומן הגמרא. מראי המקום נבדקו מול נוסח המסכת, וההסברים קצרים ואינם תחליף ללימוד הסוגיה.</p>' : '') +
     '<p>הפירושים קצרים ונועדו לעזור בקריאה שוטפת. הם אינם תחליף לרש"י ולמפרשים, ובמילה שיש לה כמה מובנים ייתכן שהפירוש לא יתאים לכל מקום. אפשר לתקן כל פירוש במילון, והתיקון נשמר במכשיר שלך.</p>' +
@@ -428,7 +429,7 @@ function openWelcome(step) {
   let body, foot;
   if (step === 0) {
     body = '<div class="hero">הארמית של מסכת שבת, מילה אחרי מילה</div>' +
-      '<p>' + CORE_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, ועוד ' + (D.length - CORE_N) + ' במאגר המורחב, עם פירוש קצר, מספר ההופעות והדף שבו כל מילה מופיעה לראשונה.</p>' +
+      '<p>' + CORE_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, ועוד ' + (STUDY_N - CORE_N) + ' במאגר המורחב, עם פירוש קצר, מספר ההופעות והדף שבו כל מילה מופיעה לראשונה.</p>' +
       '<p class="muted">כמה דקות ביום מספיקות. האפליקציה זוכרת מה למדת ומחזירה כל מילה בדיוק כשצריך לחזור עליה.</p>';
     foot = '<button class="btn wide" id="o-next">הבא</button>';
   } else if (step === 1) {
@@ -476,7 +477,7 @@ function openOnboarding(step) {
   const dots = '<div class="steps">' + [0, 1, 2].map(i => '<i class="' + (i <= step ? 'on' : '') + '"></i>').join('') + '</div>';
   let body;
   if (step === 0) body = '<div class="hero">הארמית של מסכת שבת, מילה אחרי מילה</div>' +
-    '<p>' + D.length + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, עם פירוש קצר, מספר ההופעות במסכת והדף שבו כל מילה מופיעה לראשונה.</p>' +
+    '<p>' + STUDY_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, עם פירוש קצר, מספר ההופעות במסכת והדף שבו כל מילה מופיעה לראשונה.</p>' +
     (CN.length ? '<p>במילון יש גם ' + CN.length + ' מושגים של המסכת, מן המשנה ומן הגמרא, מסודרים לפי נושאים ועם מראה מקום.</p>' : '') +
     '<p class="muted">כמה דקות ביום מספיקות. האפליקציה זוכרת מה למדת ומחזירה כל מילה בדיוק כשצריך לחזור עליה.</p>';
   else if (step === 1) body = '<div class="hero">איך הלימוד עובד</div>' +

@@ -676,8 +676,9 @@ function xwPaint() {
 }
 function xwLeftHtml(left) {
   const g = ST.xg, daily = g.arch || (g.day && g.b.anchor);
-  return '<b class="xname">' + (daily ? 'התשחץ היומי #' + g.b.ed + (g.arch ? ' (ארכיון)' : '') : 'לוח אישי') + '</b> · ' +
-    esc((left ? 'נשארו ' + left : 'הלוח מלא') + (daily && g.b.theme ? ', ' + g.b.theme : ', ' + g.b.words.length + ' מילים'));
+  /* two lines, so the theme is shown whole and not cut with "..." (owner, 30.11.2026) */
+  return '<b class="xname">' + (daily ? 'התשחץ היומי #' + g.b.ed + (g.arch ? ' (ארכיון)' : '') : 'לוח אישי') + '</b>' +
+    '<span class="xsub">' + esc((left ? 'נשארו ' + left : 'הלוח מלא') + (daily && g.b.theme ? ' · ' + g.b.theme : ' · ' + g.b.words.length + ' מילים')) + '</span>';
 }
 /* a key, a deletion, a tap or a move of the cursor (1.11.1): the board built by xwPaint stays, and only what changed is
    touched: the letter of a cell (its text node, beside the arrows), the classes of the cells and definitions, the letters

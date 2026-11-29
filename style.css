@@ -115,6 +115,7 @@ textarea{min-height:84px;resize:vertical}
 .word{font-family:var(--f-word);font-weight:700;font-size:2.5rem;line-height:1.2;overflow-wrap:anywhere;text-wrap:balance}
 .word.md{font-size:1.9rem}
 .word.sm{font-size:1.35rem;font-weight:500}
+.word.rv{font-weight:600}.word.rv.md{font-size:1.75rem}.word.rv.sm{font-size:1.35rem;font-weight:500}
 .answer{font-size:1.2rem;font-weight:600;border-top:1px dashed var(--line);padding-top:14px;width:100%;overflow-wrap:anywhere}
 .src{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .opts{display:grid;gap:8px;width:100%}
@@ -141,6 +142,7 @@ textarea{min-height:84px;resize:vertical}
 .item .m{grid-column:1;color:var(--muted);font-size:.95rem;overflow-wrap:anywhere}
 .item .n{grid-row:1/3;grid-column:2;align-self:center;text-align:end;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .item .n b{display:block;color:var(--ink);font-size:.95rem}
+.item .n b small{font-size:.75rem;font-weight:500;color:var(--muted)}
 .item.open{background:var(--surface);margin-inline:-16px;padding-inline:16px}
 .detail{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;padding-top:10px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-start:6px;vertical-align:middle}
@@ -352,7 +354,8 @@ body.xwmode .top{display:none}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 /* the line over the board stays one line: the theme gives way, the buttons keep their place */
 .xw > .row{width:100%;flex-wrap:nowrap;gap:8px}
-.xw > .row > span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xw > .row > span:first-child{flex:1;min-width:0;line-height:1.3}
+.xw .xsub{display:block;font-size:.85em;overflow-wrap:anywhere}
 .xw > .row > span:last-child{flex:none;white-space:nowrap}
 /* the result of the selected word, beside its letters in the live bar */
 .xbar .xmark{flex:none;font-size:1.25rem;line-height:1;font-weight:700}

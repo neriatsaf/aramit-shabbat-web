@@ -1,7 +1,7 @@
 /* פשיטא: the dictionary tab: search, entries, favourites, own definitions */
 import './learn.js';   /* first: keeps the modules running in order */
 import { norm, stripPrefix } from './rules.js';
-import { $, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast } from './state.js';
+import { $, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, studyOk } from './state.js';
 import { makeQ } from './quiz.js';
 import { R, nav } from './main.js';
 
@@ -75,13 +75,13 @@ function cRows() {
 function wordItem(e) {
   const open = dict.open === e.w;
   return '<div class="item' + (open ? ' open' : '') + '" data-w="' + esc(e.w) + '"><span class="w">' + esc(e.w) + dotColor(e) + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</span>' +
-    '<span class="n"><b>' + (e.x ? '~' : '') + e.c + '</b>' + dafShort(e.a) + '</span>' + starHtml(e) +
+    '<span class="n"><b>' + (e.x ? '~' : '') + e.c + ' <small>הופעות</small></b>דף ' + dafShort(e.a) + '</span>' + starHtml(e) +
     '<span class="m">' + esc(gloss(e)) + (S.edits[e.w] ? ' <span class="edited">נערך</span>' : '') + (e.v.length ? '<br><span class="small">' + esc(altLine(e)) + '</span>' : '') + '</span>' + (open ? detailHtml(e) : '') + '</div>';
 }
 function conceptItem(c) {
   const open = cdict.open === c.i;
   return '<div class="item' + (open ? ' open' : '') + '" data-i="' + c.i + '"><span class="w">' + esc(c.w) + dotColor(c) + '</span>' +
-    '<span class="n"><b>' + dafShort(c.a) + '</b>' + (c.mi ? 'משנה' : 'גמרא') + '</span>' + starHtml(c) +
+    '<span class="n"><b>דף ' + dafShort(c.a) + '</b>' + (c.mi ? 'משנה' : 'גמרא') + '</span>' + starHtml(c) +
     '<span class="m">' + esc(c.s) + (S.edits[c.key] ? ' <span class="edited">נערך</span>' : '') + '</span>' + (open ? cDetailHtml(c) : '') + '</div>';
 }
 const OTHER_MAX = 40;
@@ -210,7 +210,7 @@ function dictHtml(from, to) {
 function fillDict() {
   const q = norm(dict.q), rows = dictRows(), other = q && CN.length ? conceptSearch(CN, q) : [];
   dictRowsNow = rows; dict.limit = Math.max(DICT_STEP, Math.min(dict.limit, rows.length));
-  $('dcount').textContent = countText('words', q, rows.length, other.length);
+  $('dcount').textContent = countText('words', q, rows.filter(studyOk).length, other.length);
   $('dlist').innerHTML = dictHtml(0, Math.min(dict.limit, rows.length));
   $('dother').innerHTML = otherHtml('concepts', other);
   dictMore();

@@ -11,7 +11,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '1.13.0';
+const VERSION = '1.13.1';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -532,17 +532,20 @@ function optionsHtml(q, shown, picked) {
     return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + esc(q.rev ? o.w : getGlossForMode(o, q.gmode || 'quiz')) + '</button>';
   }).join('') + '</div>';
 }
+/* the meaning asked about on a turned card or a four-answer question (word to recall): as large as a word when it is
+   short, smaller as it grows, so a long phrase still fits and the buttons stay on the screen (owner, 30.11.2026) */
+function revCls(t) { const n = String(t).length; return 'word rv' + (n <= 12 ? '' : n <= 26 ? ' md' : ' sm'); }
 function promptHtml(q) {
-  if (q.e.cn) return q.rev ? '<span class="tag">איזה מושג מתאים להגדרה?</span><div class="word sm">' + esc(q.e.s) + '</div>'
+  if (q.e.cn) return q.rev ? '<span class="tag">איזה מושג מתאים להגדרה?</span><div class="' + revCls(q.e.s) + '">' + esc(q.e.s) + '</div>'
                            : '<span class="tag">' + esc(TOPICS[q.e.t]) + '</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + esc(q.e.w) + '</div>';
-  return q.rev ? '<span class="tag">איזו מילה מתאימה לפירוש?</span><div class="word sm">' + esc(getGlossForMode(q.e, 'quiz')) + '</div>'
+  return q.rev ? (g => '<span class="tag">איזו מילה מתאימה לפירוש?</span><div class="' + revCls(g) + '">' + esc(g) + '</div>')(getGlossForMode(q.e, 'quiz'))
                : '<span class="tag">מה הפירוש?</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + esc(q.e.w) + '</div>';
 }
 function pool(scope, list) { list = list || D; return scope === 'learned' ? list.filter(e => S.prog[pid(e)]) : list; }
 function scopeControl(scope, id, list) {
   list = list || D; const n = pool('learned', list).length;
   return '<div class="field"><span class="label">מאיפה לקחת מילים</span><div class="seg" id="' + id + '">' +
-    '<button data-v="all" aria-pressed="' + (scope === 'all') + '">כל המאגר (' + D.length + ')</button>' +
+    '<button data-v="all" aria-pressed="' + (scope === 'all') + '">כל המאגר (' + STUDY_N + ')</button>' +
     '<button data-v="learned" aria-pressed="' + (scope === 'learned') + '">מילים שלמדתי (' + n + ')</button></div></div>';
 }
 function bindSeg(id, cb) { const el = $(id); if (!el) return; el.querySelectorAll('button').forEach(b => { b.onclick = () => cb(b.dataset.v); }); }
@@ -592,6 +595,8 @@ function kindList(kind) { kind = kind || SC.kind; return kind === 'words' ? D : 
 /* Hebrew words whose definition is the word itself teach no Aramaic: kept in the dictionary, never in study, the quiz or the games (24.11.2026) */
 const NO_STUDY = new Set(['חייב', 'מחייב']);
 function studyOk(e) { return e.cn || !NO_STUDY.has(e.w); }
+/* the size of the store as shown everywhere (dictionary, learn, quiz, settings): the entries that can be studied (owner, 30.11.2026) */
+const STUDY_N = D.filter(studyOk).length;
 function scopeItems() { return kindList().filter(e => studyOk(e) && inScope(e)); }
 function nWords(n) { return n === 1 ? 'מילה או ביטוי אחד' : n + ' מילים וביטויים'; }
 function nConcepts(n) { return n === 1 ? 'מושג אחד' : n + ' מושגים'; }
@@ -722,4 +727,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WORDS, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver };
+export { STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WORDS, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver };
