@@ -2,7 +2,7 @@
 import './locator.js';   /* first: keeps the modules running in order */
 import { answerInGloss, norm, plainHebrew, rootLeak, xwLetters, xwVague } from './rules.js';
 import { $, APP_URL, BETA, CN, D, NATIVE, PEREKS, S, SC, ST, WORDS, XWN, bare, bindSeg, cSource, countLine, dafName, esc, getGlossForMode, gloss, inScope, lazyWait, loadScript, noParens, ordPk, pid, sameMeaning, save, short, shuffle, timers, toast, track } from './state.js';
-import { dayOf, holdLabel, reviewHtml, xwStreak, xwStreakInfo } from './learn.js';
+import { dayOf, holdLabel, reviewHtml, xwStreakInfo } from './learn.js';
 import { DEL_SVG, drillOn } from './dict.js';
 import { quizCfg } from './quiz.js';
 import { renderWordle, streakLineHtml, wdFor } from './wordle.js';
@@ -757,10 +757,6 @@ function xwTap(k, wi) {
     g.cur = k;
   }
   xwPatch(); xwSaveSoon();
-}
-function xwStep(dir) {
-  const w = ST.xg.b.words[ST.xg.act], i = w.cells.indexOf(ST.xg.cur), j = i + dir;
-  if (j >= 0 && j < w.cells.length) ST.xg.cur = w.cells[j];
 }
 function xwType(ch) {
   ch = norm(ch);   /* ך ם ן ף ץ are taken as כ מ נ פ צ: the board shows plain letters, the bar the word as written */

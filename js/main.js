@@ -229,7 +229,7 @@ if (!S.onboarded && D.concat(CN).some(isKnown)) { S.onboarded = true; save(); }
 /* a friend's challenge opens the game right away; a first visit sees the welcome on the next visit */
 if (LOC_CHAL) openLocChallenge(LOC_CHAL);
 else if (!S.onboarded) openWelcome(0);
-else if (/"open":true/.test(localStorage.getItem(XKEY) || '')) need(XWN).then(() => { const sv = xwLoad(); if (sv && sv.open && !R.sub && !sheetOpen) { ST.xg = sv; nav('xw', 'board'); } });
+else if (/"open":true/.test((() => { try { return localStorage.getItem(XKEY) || ''; } catch (e) { return ''; } })())) need(XWN).then(() => { const sv = xwLoad(); if (sv && sv.open && !R.sub && !sheetOpen) { ST.xg = sv; nav('xw', 'board'); } });
 /* the files of the main screens, right after the first one is drawn; the screen shown is drawn again with them */
 setTimeout(() => need(['occ'].concat(XWN)).then(() => { if (!R.sub && !sheetOpen && !(drawn[R.tab] && drawn[R.tab].ver === ver)) render(false); }, () => { /* offline before the first visit ended */ }), 0);
 idbCheck(lsEmpty); askPersist();
@@ -239,6 +239,13 @@ if (SYNC) {
 }
 try { if (sessionStorage.getItem('pshita-restored')) { sessionStorage.removeItem('pshita-restored'); toast('ההתקדמות שוחזרה מהעותק השמור במכשיר'); } } catch (e) { /* ignore */ }
 setTimeout(iosHint, 2500);
+/* midnight with the app open in front (1.13.2): a main screen drawn yesterday is drawn again for the new day (the daily
+   crossword and Wordle, what is due today). Coming back from the background already does this (xw.js); an inner screen
+   (a round, a game, a board) is left alone, and the crossword and the Wordle check the day on every key themselves */
+setInterval(() => {
+  if (document.hidden || sheetOpen || R.sub || !drawn[R.tab] || drawn[R.tab].day === localDay()) return;
+  render(false);
+}, 60000);
 /* a read-only look inside, for the automated tests only */
 if (/[?&]test\b/.test(location.search)) window.__t = { pools: () => { const r = { quiz: quizItems(), xw: xwPool() }; r.games = gamePool(0); r.xwSrc = xwCfg.src; r.by = SC.by; r.kind = SC.kind; return r; }, wdScore: (a, b) => wdScore(a, b), wdClues: () => window.DAILY.wordle.map(r => { const e = xwEntry(r[0], r[1]), c = WDC[xwSrc(e) + ':' + e.w] || ''; return [e.w, c, c && rootLeak(e.w, c.replace(/_+/g, ' ')), !!c && answerInGloss(e.w, c)]; }), wdShare: () => wdShareText(), streak: l => streakOf(l), streakInfo: l => streakInfo(l), hold: () => holdLabel(), grade: (w, ok, rc) => grade(BYID.get(w), ok, rc), newToday: () => newToday(), backupDue: () => backupDue(), prog: w => S.prog[pid(BYID.get(w))], known: w => isKnown(BYID.get(w)), game: () => ST.game, xw: () => ST.xg, wd: () => ST.wd, wdDict: () => [...wdDict()], wdValid: w => wdValid(w), heLoaded: () => !!window.HE_WORDS5, openDaily: day => { const b = xwDailyBoard(day); const g = xwGame(b); g.day = day; xwOpen(g); }, R: () => R, shown: () => shownTab, session: () => ST.session, edition: d => xwEdition(d || localDay()), allDaily: () => window.DAILY.boards.map((d, i) => !!xwFromRefs(d.R, d.C, d.words)).filter(x => !x).length, glossFor: (w, m) => { const e = BYID.get(w) || BK.find(b => b.w === w); return e ? getGlossForMode(e, m) : ''; }, xwTry: () => xwTry(shuffle(xwPool())), xwPool: () => xwPool(), xwCfg: () => xwCfg, xwGloss: e => getGlossForMode(e, 'crossword'), archXW: n => openArchXW(n), archWD: n => openArchWD(n), archMax: () => archMax(), openArchive: () => openArchive(), openSettings: () => openSettings(), updBar: () => updBar(() => {}), openPrep: d => openPrep(d), leak: e => { const o = xwOv(e); return !o && rootLeak(e.w, String(e.cn || e.xe ? e.s : short(e)).replace(/\s*\([^)]*\)/g, '')); }, cards: () => [...BYID.keys()], pkDafs: k => pkDafs(k), locShare: () => locShareText(), locLink: () => locLink(ST.game), locSeed: () => locSeedOf(ST.game.qs), dafPts: d => dafPts(d), xwTwo: () => XW_TWO.map(e => e.w), xwExt: () => XW_ALL.concat(XW_TWO).filter(e => e.ext).map(e => [e.w, e.m0, e.i]),
   today: () => today(), applyBackup: o => applyBackup(o), backupText: () => backupText(), setProg: (w, p) => { S.prog[pid(BYID.get(w))] = p; save(); }, pickMode: w => pickMode({ e: BYID.get(w), isNew: false }), markKnown: w => markKnown(BYID.get(w)), studyOk: w => studyOk(BYID.get(w)), exHtml: i => exHtml(D[i]), studyMode: () => studyMode(), groupQueue: l => groupQueue(l.map(x => ({ e: BYID.get(x.w), isNew: !!x.n }))), planMode: (w, isNew) => planMode({ e: BYID.get(w), isNew: !!isNew }), nav: (t, s) => nav(t, s) };

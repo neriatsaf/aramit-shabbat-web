@@ -1,7 +1,7 @@
 /* פשיטא: the dictionary tab: search, entries, favourites, own definitions */
 import './learn.js';   /* first: keeps the modules running in order */
 import { norm, stripPrefix } from './rules.js';
-import { $, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, studyOk } from './state.js';
+import { $, markEv, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, studyOk } from './state.js';
 import { makeQ } from './quiz.js';
 import { R, nav } from './main.js';
 
@@ -172,8 +172,8 @@ function bindCDetail(c) {
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('dedit', () => { cdict.editing = true; refill(); const t = $('ded'); if (t) t.focus(); });
   on('dcancel', () => { cdict.editing = false; refill(); });
-  on('dsave', () => { const v = $('ded').value.trim(); if (v && v !== c.m0) S.edits[c.key] = v; else delete S.edits[c.key]; save(); cdict.editing = false; toast('ההסבר נשמר'); refill(); });
-  on('drestore', () => { delete S.edits[c.key]; save(); cdict.editing = false; toast('ההסבר המקורי שוחזר'); refill(); });
+  on('dsave', () => { const v = $('ded').value.trim(); if (v && v !== c.m0) S.edits[c.key] = v; else delete S.edits[c.key]; markEv('edits', c.key, !!S.edits[c.key]); save(); cdict.editing = false; toast('ההסבר נשמר'); refill(); });
+  on('drestore', () => { delete S.edits[c.key]; markEv('edits', c.key, false); save(); cdict.editing = false; toast('ההסבר המקורי שוחזר'); refill(); });
   on('dknown', () => { markKnown(c); toast('סומן כמושג ידוע'); refill(); });
   on('dreset', () => { delete S.prog[c.key]; save(); toast('המושג חזר להתחלה'); refill(); });
 }
@@ -257,8 +257,8 @@ function bindDetail(det, e) {
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('dedit', () => { dict.editing = true; refill(); const t = $('ded'); if (t) t.focus(); });
   on('dcancel', () => { dict.editing = false; refill(); });
-  on('dsave', () => { const v = $('ded').value.trim(); if (v && v !== e.m0) S.edits[e.w] = v; else delete S.edits[e.w]; save(); dict.editing = false; toast('הפירוש נשמר'); refill(); });
-  on('drestore', () => { delete S.edits[e.w]; save(); dict.editing = false; toast('הפירוש המקורי שוחזר'); refill(); });
+  on('dsave', () => { const v = $('ded').value.trim(); if (v && v !== e.m0) S.edits[e.w] = v; else delete S.edits[e.w]; markEv('edits', e.w, !!S.edits[e.w]); save(); dict.editing = false; toast('הפירוש נשמר'); refill(); });
+  on('drestore', () => { delete S.edits[e.w]; markEv('edits', e.w, false); save(); dict.editing = false; toast('הפירוש המקורי שוחזר'); refill(); });
   on('dreset', () => { delete S.prog[e.w]; save(); toast('המילה חזרה להתחלה'); refill(); });
   on('dknown', () => { markKnown(e); toast('סומנה כמילה ידועה'); refill(); });
 }

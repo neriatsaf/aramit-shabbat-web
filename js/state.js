@@ -1,6 +1,7 @@
 /* פשיטא: the data of the dictionary, the saved state (aramit-shabbat-v1), helpers, spaced study (FSRS through fsrs.js),
    distractors, what to practise, progress, and the data files loaded after the first screen (LAZY) */
 import { norm, stripPrefix } from './rules.js';
+import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, dayNum, dayRunsAt, fsrsState, gradeProg, seedStudyDays } from './core.js';
 import { keepNext, studyMode } from './learn.js';
 import { ctInit, quizItems } from './quiz.js';
 import { bankInit, xwInit, xwOv } from './xw.js';
@@ -11,7 +12,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '1.13.1';
+const VERSION = '1.13.2';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -66,8 +67,6 @@ function pkOf(a) { let k = 0; for (let i = 0; i < PEREKS.length; i++) if (PEREKS
 const CN = (window.CONCEPTS || []).map((r, i) => ({ cn: true, w: r[0], s: r[1], m0: r[2], t: r[3], a: r[4], mi: !!r[5], i, key: 'מושג:' + r[0], pk: Number.isInteger(r[6]) ? r[6] : pkOf(r[4]) }));
 CN.forEach(c => { c.nw = norm(c.w); c.ns = norm(c.s); });
 const CNBYDAF = CN.slice().sort((x, y) => x.a - y.a || x.i - y.i);
-const INTERVALS = [0, 1, 3, 7, 14, 30, 60];
-const KNOWN_BOX = 4;
 
 /* ---------- state ---------- */
 const KEY = 'aramit-shabbat-v1';
@@ -76,14 +75,24 @@ const SYNC = window.PshitaSync || null; /* the optional cloud backup (sync.js); 
 const SCHEMA = 2;
 /* gen and at serve the cloud sync (sync.js): gen rises on a full reset, so the reset wins over older copies on other devices;
    at is the moment of the last save */
-const S = { prog: {}, edits: {}, fav: {}, miss: {}, settings: { order: 'freq', newPerDay: 10, size: 'm' }, best: {}, onboarded: false, schemaVersion: SCHEMA, gen: 0, at: 0 };
+/* ev (1.13.2): when a favourite, a mistake or an edited gloss was added (+ms) or taken away (-ms), so the cloud merge knows a
+   removal from an older copy (sync.js); older versions leave it out and merge as before */
+const S = { prog: {}, edits: {}, fav: {}, miss: {}, settings: { order: 'freq', newPerDay: 10, size: 'm' }, best: {}, onboarded: false, schemaVersion: SCHEMA, gen: 0, at: 0, ev: {} };
 function load() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw) {
+    const text = localStorage.getItem(KEY);
+    let raw = null;
+    try { raw = JSON.parse(text || 'null'); }
+    catch (e) {
+      /* damaged text: kept aside once under KEY + '-bad' before the next save writes over it, so it can still be rescued */
+      try { if (!localStorage.getItem(KEY + '-bad')) localStorage.setItem(KEY + '-bad', text); } catch (x) { /* storage full */ }
+      raw = null;
+    }
+    if (raw && typeof raw === 'object') {
       S.prog = raw.prog || {}; S.edits = raw.edits || {}; S.best = raw.best || {}; S.fav = raw.fav || {}; S.miss = raw.miss || {}; S._cstat = raw.cstat || null;
       Object.assign(S.settings, raw.settings || {}); S.onboarded = !!raw.onboarded; S.schemaVersion = raw.schemaVersion || 1;
       S.gen = Number.isInteger(raw.gen) ? raw.gen : 0; S.at = Number.isFinite(raw.at) ? raw.at : 0;
+      S.ev = raw.ev && typeof raw.ev === 'object' && !Array.isArray(raw.ev) ? raw.ev : {};
       migrate();
     }
     launchReset(!!raw);
@@ -98,7 +107,7 @@ function launchReset(had) {
   if (/[?&]test\b/.test(location.search) && !/[?&]reset\b/.test(location.search)) return;
   if (localStorage.getItem(RESET_KEY) === RESET_AT) return;
   if (had) {
-    S.prog = {}; S.edits = {}; S.best = {}; S.fav = {}; S.miss = {};
+    S.prog = {}; S.edits = {}; S.best = {}; S.fav = {}; S.miss = {}; S.ev = {};
     ['xwDays', 'wdDays', 'xwDaily', 'wdLast', 'arch', 'shieldSeen'].forEach(k => delete S.settings[k]);
     ['aramit-shabbat-xw', 'aramit-shabbat-wordle'].forEach(k => localStorage.removeItem(k));
     localStorage.setItem(KEY, JSON.stringify(S));
@@ -145,7 +154,7 @@ const $ = id => {
   return (host && host.firstChild && host.querySelector(sel)) || (ST.view && ST.view.querySelector(sel)) || document.getElementById(id);
 };
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-function today() { const d = now(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+function today() { return dayNum(now()); }
 function shuffle(a, rnd) { rnd = rnd || Math.random; a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function sample(a, n) { return shuffle(a).slice(0, n); }
 function pid(e) { return e.cn ? e.key : e.w; }
@@ -154,29 +163,27 @@ const BYID = new Map(); D.forEach(e => BYID.set(e.w, e)); CN.forEach(c => BYID.s
 ST.glossPure = false;
 function gloss(e) { return (!ST.glossPure && S.edits[pid(e)]) || e.m0; }
 /* the bank of repeated mistakes: an entry goes in on a wrong answer and leaves after two right answers in a row */
-function noteAnswer(e, ok) { const k = pid(e); markStudyDay(); if (!ok) S.miss[k] = 2; else if (S.miss[k]) { if (--S.miss[k] <= 0) delete S.miss[k]; } }
+function noteAnswer(e, ok) { const k = pid(e); markStudyDay(); if (!ok) { S.miss[k] = 2; markEv('miss', k, true); } else if (S.miss[k]) { if (--S.miss[k] <= 0) { delete S.miss[k]; markEv('miss', k, false); } } }
+/* the moment a favourite, a mistake or an edited gloss came in (on) or went out, for the cloud merge (S.ev, sync.js) */
+const EVK = { fav: 'f', miss: 'm', edits: 'e' };
+function markEv(kind, key, on) {
+  const m = EVK[kind]; if (!m) return;
+  if (!S.ev || typeof S.ev !== 'object') S.ev = {};
+  const o = S.ev[m] && typeof S.ev[m] === 'object' ? S.ev[m] : (S.ev[m] = {}); o[key] = on ? Date.now() : -Date.now();
+}
 /* the days of study (1.13), for the streak of "ההתקדמות שלי": day numbers (today()) in S.settings.studyDays, one a day with an
    answer in the learning screen. A state from before 1.13 has no such list: it starts from the days the progress already keeps
    (the day an entry was first learned, f, and the day of its last review, ls), so a learner who studied yesterday keeps the
    streak. Old backups and old versions read the state as before; they only leave the list out */
 function studyDays() {
-  if (!Array.isArray(S.settings.studyDays)) {
-    const set = new Set(); Object.values(S.prog || {}).forEach(p => { if (p && Number.isInteger(p.f)) set.add(p.f); if (p && Number.isInteger(p.ls)) set.add(p.ls); });
-    S.settings.studyDays = [...set].sort((a, b) => a - b).slice(-800);
-  }
+  if (!Array.isArray(S.settings.studyDays)) S.settings.studyDays = seedStudyDays(S.prog);
   return S.settings.studyDays;
 }
-function markStudyDay() { const d = today(), L = studyDays(); if (L[L.length - 1] !== d) { L.push(d); L.sort((a, b) => a - b); if (L.length > 800) L.splice(0, L.length - 800); } }
+function markStudyDay() { addDay(studyDays(), today()); }
 /* a run of days in a row: the current one (counting back from today, or from yesterday while today is still open) and the longest */
-function dayRuns(days) {
-  const s = new Set(days), t = today(); let cur = 0, d = s.has(t) ? t : t - 1;
-  while (s.has(d)) { cur++; d--; }
-  let best = 0, run = 0, prev = null;
-  [...s].sort((a, b) => a - b).forEach(x => { run = prev !== null && x === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = x; });
-  return { cur, best };
-}
+function dayRuns(days) { return dayRunsAt(days, today()); }
 function isFav(e) { return !!S.fav[pid(e)]; }
-function toggleFav(e) { const k = pid(e); if (S.fav[k]) delete S.fav[k]; else S.fav[k] = 1; save(); }
+function toggleFav(e) { const k = pid(e); if (S.fav[k]) delete S.fav[k]; else S.fav[k] = 1; markEv('fav', k, !!S.fav[k]); save(); }
 function starHtml(e) { const on = isFav(e); return '<button class="star' + (on ? ' on' : '') + '" data-star="' + esc(pid(e)) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'הסרה מהמועדפים' : 'הוספה למועדפים') + '">' + (on ? '★' : '☆') + '</button>'; }
 function bindStars(root, after) {
   root.querySelectorAll('[data-star]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); const e = BYID.get(b.dataset.star); if (!e) return; toggleFav(e); toast(isFav(e) ? 'נוסף למועדפים' : 'הוסר מהמועדפים'); after(); }; });
@@ -395,36 +402,13 @@ function newToday() { const t = today(); let n = 0; for (const k in S.prog) if (
    of the last review. The stage b (0 to 6) and the due day d are kept and follow from the interval, so every screen and
    older backups go on working. An entry never reaches "known" (stage 4) without at least one free recall on the way,
    except in the study mode "אמריקאי" (only four answers), where "known" follows the FSRS stability alone */
-const KNOWN_RUN = 3, MAX_IVL = 180;
 const F = window.FSRS || null;
-const r2 = x => Math.round(x * 100) / 100;
-/* the FSRS state of an entry saved by an older version (or marked known, or begun), made from its Leitner stage */
-function fsrsOf(p) {
-  if (!F || !p || (p.s > 0 && p.df >= 1 && p.df <= 10 && Number.isInteger(p.ls))) return p;
-  const c = F.fromLeitner(p.b, p.x, p.n); p.s = r2(c.s); p.df = r2(c.d); if (!(p.ls <= today())) delete p.ls;
-  if (!Number.isInteger(p.ls)) p.ls = Number.isInteger(p.d) ? Math.max(p.f || 0, p.d - INTERVALS[Math.min(6, Math.max(0, p.b | 0))]) : today();
-  return p;
-}
+/* the FSRS state of an entry saved by an older version (or marked known, or begun), made from its Leitner stage (core.js) */
+function fsrsOf(p) { return fsrsState(p, today(), F); }
+/* one answer: the review itself is worked out in core.js (gradeProg), with the study mode of the learning screen */
 function grade(e, ok, recall) {
   const k = pid(e), t = today(); const p = S.prog[k] || { b: 0, d: t, n: 0, x: 0, f: t };
-  const first = !(p.s > 0) && !p.n, wasKnown = p.b >= KNOWN_BOX;
-  p.n++;
-  if (F) {
-    const c = first ? F.next(null, 0, ok ? 3 : 1) : (fsrsOf(p), F.next({ s: p.s, d: p.df }, t - p.ls, ok ? 3 : 1));
-    p.s = r2(c.s); p.df = r2(c.d); p.ls = t;
-  }
-  if (ok) {
-    if (p.rd !== t) { p.r = (p.r || 0) + 1; p.rd = t; }
-    if (recall) p.fr = 1;
-    let ivl, b;
-    if (F) { ivl = F.interval(p.s, 0.9, MAX_IVL); b = Math.max(p.b, F.boxOf(ivl)); }
-    else { b = Math.min(p.b + 1, 6); ivl = INTERVALS[b]; }
-    const needRecall = !F || studyMode() !== 'mcq';
-    if (needRecall && !wasKnown && !p.fr && b >= KNOWN_BOX) { b = KNOWN_BOX - 1; ivl = Math.min(ivl, INTERVALS[b]); }
-    if (needRecall && p.r >= KNOWN_RUN && p.fr && b < KNOWN_BOX) { b = KNOWN_BOX; ivl = Math.max(ivl, INTERVALS[KNOWN_BOX]); if (F) p.s = Math.max(p.s, INTERVALS[KNOWN_BOX]); }
-    p.b = b; p.d = t + ivl;
-  }
-  else { p.x++; p.b = Math.max(0, Math.min(p.b, 1) - 1); p.d = t; p.r = 0; p.rd = t; delete p.fr; }
+  gradeProg(p, ok, recall, t, F, studyMode());
   S.prog[k] = p; save();
 }
 /* the chance to remember the entry today, by FSRS (null before the first review) */
@@ -542,12 +526,6 @@ function promptHtml(q) {
                : '<span class="tag">מה הפירוש?</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + esc(q.e.w) + '</div>';
 }
 function pool(scope, list) { list = list || D; return scope === 'learned' ? list.filter(e => S.prog[pid(e)]) : list; }
-function scopeControl(scope, id, list) {
-  list = list || D; const n = pool('learned', list).length;
-  return '<div class="field"><span class="label">מאיפה לקחת מילים</span><div class="seg" id="' + id + '">' +
-    '<button data-v="all" aria-pressed="' + (scope === 'all') + '">כל המאגר (' + STUDY_N + ')</button>' +
-    '<button data-v="learned" aria-pressed="' + (scope === 'learned') + '">מילים שלמדתי (' + n + ')</button></div></div>';
-}
 function bindSeg(id, cb) { const el = $(id); if (!el) return; el.querySelectorAll('button').forEach(b => { b.onclick = () => cb(b.dataset.v); }); }
 
 /* ---------- what to practise ----------
@@ -673,10 +651,6 @@ function openScope(after) {
 }
 
 /* ---------- progress ---------- */
-function meterHtml(list, noun, id) {
-  const known = list.filter(isKnown).length, pct = list.length ? known / list.length * 100 : 0;
-  return '<button class="meter" id="' + id + '"><span>ידועים: <b>' + known + '</b> מתוך ' + list.length + ' ' + noun + '</span><em>פירוט</em><i class="pbar"><i style="width:' + pct + '%"></i></i></button>';
-}
 function openProgress() {
   const row = (name, list) => { const k = list.filter(isKnown).length; return '<div class="prow"><span>' + esc(name) + '</span><b>' + k + '/' + list.length + '</b><i class="pbar"><i style="width:' + (list.length ? k / list.length * 100 : 0) + '%"></i></i></div>'; };
   const pkRows = list => PEREKS.map((pk, k) => { const l = list.filter(e => e.pk === k); return l.length ? row(ordPk(k) + '. ' + pk[0], l) : ''; }).join('');
@@ -727,4 +701,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WORDS, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver };
+export { MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WORDS, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver };

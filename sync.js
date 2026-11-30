@@ -28,7 +28,7 @@
   /* the settings that travel between devices. Everything else (the look, text size, the reminder, file backups, hints
      already shown) belongs to the device and is never taken from the cloud */
   const SHARED_SETTINGS = ['order', 'newPerDay', 'smode', 'sc', 'tq', 'cq', 'xw', 'locRecent',
-    'xwDays', 'wdDays', 'xwDaily', 'wdLast', 'arch', 'shieldSeen'];
+    'xwDays', 'wdDays', 'xwDaily', 'wdLast', 'arch', 'shieldSeen', 'studyDays'];
   /* the best scores where a lower number is the better one (moves or seconds) */
   const LOWER_BEST = new Set(['match', 'cmatch']);
 
@@ -38,9 +38,12 @@
   const num = x => (Number.isFinite(x) ? x : -Infinity);
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 
-  /* which of two records of the same entry is further on: the higher stage, then the higher stability, then the later
-     review, then more reviews. A tie keeps the first (the device's own) */
+  /* which of two records of the same entry wins (1.13.2, the owner's choice): the one reviewed later (ls, the day of the last
+     review), so a word missed on the phone after it was remembered on the computer comes back for review. Records without
+     ls on both sides (saved before 1.7) and reviews of the same day fall back to the rule of 1.8: the higher stage, then the
+     higher stability, then more reviews. A full tie keeps the first (the device's own) */
   function betterProg(p, q) {
+    if (Number.isFinite(p.ls) && Number.isFinite(q.ls) && p.ls !== q.ls) return p.ls > q.ls ? p : q;
     if (num(p.b) !== num(q.b)) return num(p.b) > num(q.b) ? p : q;
     if (num(p.s) !== num(q.s)) return num(p.s) > num(q.s) ? p : q;
     if (num(p.ls) !== num(q.ls)) return num(p.ls) > num(q.ls) ? p : q;
@@ -54,12 +57,47 @@
       const p = isObj(a[k]) ? a[k] : null, q = isObj(b[k]) ? b[k] : null;
       if (!p || !q) { out[k] = clone(p || q); return; }
       const w = clone(betterProg(p, q));
-      /* a free recall (a turned card) on either device counts on the way to "known" */
-      if (p.fr || q.fr) w.fr = 1;
+      /* a free recall (a turned card) on either device counts on the way to "known", unless the winning record was just
+         missed (a miss sets r back to 0 and asks for a new free recall) */
+      if ((p.fr || q.fr) && w.r !== 0) w.fr = 1;
+      /* the day the entry was first learned: the earlier of the two */
+      if (Number.isInteger(p.f) && Number.isInteger(q.f)) w.f = Math.min(p.f, q.f);
       out[k] = w;
     });
     return out;
   }
+  /* favourites, mistakes and edited glosses (kind f, m, e). ev[kind][key] is the moment the key came in (+ms) or went out
+     (-ms), kept by the app from 1.13.2 (S.ev). Per key the latest event of the two sides wins, so a mistake cleared or a
+     favourite taken away on one device does not come back from the other. A key present with no event counts as added at
+     moment 0 (older versions keep no events: for them the merge is the union of 1.8, as before). When both sides hold the
+     key, the value comes from the side with the later event, or from prefer ('a' or 'b') when neither has one */
+  function mergeMarked(A, B, evA, evB, prefer) {
+    const out = {}, ev = {};
+    const side = (M, E, k) => {
+      const e = Number.isFinite(E[k]) ? E[k] : null;
+      if (k in M) return { on: true, t: e !== null && e > 0 ? e : 0 };
+      return e !== null && e < 0 ? { on: false, t: -e } : null;
+    };
+    new Set(Object.keys(A).concat(Object.keys(B), Object.keys(evA), Object.keys(evB))).forEach(k => {
+      const x = side(A, evA, k), y = side(B, evB, k);
+      if (!x && !y) return;
+      const w = !y || (x && (x.t > y.t || (x.t === y.t && (x.on || !y.on)))) ? x : y;
+      if (w.on) {
+        const both = x && x.on && y && y.on, fromA = both ? (x.t !== y.t ? x.t > y.t : prefer === 'a') : !!(x && x.on);
+        out[k] = clone(fromA ? A[k] : B[k]);
+      }
+      if (w.t > 0) ev[k] = w.on ? w.t : -w.t;
+    });
+    return { map: out, ev };
+  }
+  /* the days of study (1.13), day numbers: the union, sorted, the last 800. A side without the list (a state from before 1.13,
+     or a cloud copy written by one) brings the days its progress keeps, as the app itself starts the list */
+  function studyDaysOf(s, prog) {
+    if (Array.isArray(s.studyDays)) return s.studyDays;
+    const out = []; Object.values(obj(prog)).forEach(p => { if (isObj(p)) { if (Number.isInteger(p.f)) out.push(p.f); if (Number.isInteger(p.ls)) out.push(p.ls); } });
+    return out;
+  }
+  const unionNums = (x, y) => [...new Set([].concat(x, y).filter(d => Number.isInteger(d)))].sort((p, q) => p - q).slice(-800);
   function mergeBest(a, b) {
     const out = Object.assign({}, b, a);
     for (const k in b) {
@@ -102,10 +140,7 @@
       const newer = (opts && opts.remoteFirst) || num(b.at) > num(a.at) ? 'b' : 'a';
       out = {
         prog: mergeProg(obj(a.prog), obj(b.prog)),
-        edits: Object.assign({}, newer === 'b' ? obj(a.edits) : obj(b.edits), newer === 'b' ? obj(b.edits) : obj(a.edits)),
         best: mergeBest(obj(a.best), obj(b.best)),
-        fav: Object.assign({}, obj(b.fav), obj(a.fav)),
-        miss: Object.assign({}, obj(b.miss), obj(a.miss)),
         settings: {},
         schemaVersion: Math.max(a.schemaVersion || 1, b.schemaVersion || 1),
         onboarded: !!(a.onboarded || b.onboarded),
@@ -114,6 +149,12 @@
       };
       const st = out.settings, first = newer === 'b' ? sb : sa, second = newer === 'b' ? sa : sb;
       SHARED_SETTINGS.forEach(k => { if (k in first) st[k] = clone(first[k]); else if (k in second) st[k] = clone(second[k]); });
+      const ea = obj(a.ev), eb = obj(b.ev); out.ev = {};
+      [['edits', 'e', newer], ['fav', 'f', 'a'], ['miss', 'm', 'a']].forEach(([key, kind, prefer]) => {
+        const r = mergeMarked(obj(a[key]), obj(b[key]), obj(ea[kind]), obj(eb[kind]), prefer);
+        out[key] = r.map; if (Object.keys(r.ev).length) out.ev[kind] = r.ev;
+      });
+      if (Array.isArray(sa.studyDays) || Array.isArray(sb.studyDays)) st.studyDays = unionNums(studyDaysOf(sa, a.prog), studyDaysOf(sb, b.prog));
       if (sa.xwDays || sb.xwDays) st.xwDays = unionDays(sa.xwDays, sb.xwDays);
       if (sa.wdDays || sb.wdDays) st.wdDays = unionDays(sa.wdDays, sb.wdDays);
       if (sa.arch || sb.arch) st.arch = mergeArch(sa.arch, sb.arch);
@@ -152,7 +193,8 @@
   const online = () => root.navigator.onLine !== false;
   function readFlag() { try { const f = JSON.parse(root.localStorage.getItem(FLAG) || 'null'); return isObj(f) && f.uid ? f : null; } catch (e) { return null; } }
   function writeFlag(f) { try { if (f) root.localStorage.setItem(FLAG, JSON.stringify(f)); else root.localStorage.removeItem(FLAG); } catch (e) { /* ignore */ } }
-  const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), ms))]);
+  /* the timer is cleared once the call ends, so no timer is left waiting after every read and write */
+  const timeout = (p, ms) => { let t = 0; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), ms); })]).finally(() => clearTimeout(t)); };
 
   /* the real backend, from the Firebase SDK on the CDN. Tests put a fake one in its place (setBackend) */
   async function firebaseBackend() {

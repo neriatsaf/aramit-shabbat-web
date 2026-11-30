@@ -3,6 +3,7 @@
 import './wordle.js';   /* first: keeps the modules running in order */
 import { $, APP_URL, BETA, CN, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track, STUDY_N } from './state.js';
 import { dayOf, studyMode, xwStreakInfo } from './learn.js';
+import { cleanBackup, readBackup } from './core.js';
 import { restoreTq, startDaily } from './quiz.js';
 import { BK, XKEY, keyLetter, openArchWD, openArchXW, openArchive, restoreXw, xwEdition, xwStale } from './xw.js';
 import { WKEY, streakInfo, wdDel, wdEnter, wdType } from './wordle.js';
@@ -53,22 +54,15 @@ function now() { return new Date(Date.now() + dayShift() * 86400000); }
 function localDay() { const d = now(); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
 function backupText() {
   return JSON.stringify({ app: 'aramit-shabbat', version: VERSION, saved: localDay(),
-    data: { prog: S.prog, edits: S.edits, best: S.best, fav: S.fav, miss: S.miss, settings: S.settings, schemaVersion: S.schemaVersion } });
+    data: { prog: S.prog, edits: S.edits, best: S.best, fav: S.fav, miss: S.miss, settings: S.settings, schemaVersion: S.schemaVersion, ev: S.ev || {} } });
 }
-function readBackup(text) {
-  try {
-    const o = JSON.parse(String(text).trim()); const d = o && o.data;
-    if (!o || o.app !== 'aramit-shabbat' || !d || typeof d.prog !== 'object' || d.prog === null || Array.isArray(d.prog)) return null;
-    return o;
-  } catch (e) { return null; }
-}
+/* a backup is read and cleaned in core.js (readBackup, cleanBackup), so node checks it too (tests/unit). An import replaces
+   the whole state, also with the cloud backup on: gen rises as with a full reset, so the imported state wins over the copies
+   of the other devices instead of being merged with them (1.13.2) */
 function applyBackup(o) {
-  const d = o.data, obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
-  S.prog = {}; for (const k in obj(d.prog)) { const p = d.prog[k]; if (p && Number.isFinite(p.b) && Number.isFinite(p.d)) S.prog[k] = p; }
-  S.edits = {}; for (const k in obj(d.edits)) if (typeof d.edits[k] === 'string') S.edits[k] = d.edits[k];
-  S.best = obj(d.best); S.fav = obj(d.fav); S.miss = obj(d.miss); S._cstat = d.cstat && typeof d.cstat === 'object' ? d.cstat : null;
-  const st = obj(d.settings); S.settings = { order: 'freq', newPerDay: 10, size: 'm' }; Object.assign(S.settings, st);
-  S.onboarded = true; S.schemaVersion = d.schemaVersion || 1; migrate(); save(); applyLook(); restoreSc(); restoreTq(); syncReminder(false);
+  const c = cleanBackup(o.data);
+  S.prog = c.prog; S.edits = c.edits; S.best = c.best; S.fav = c.fav; S.miss = c.miss; S._cstat = c.cstat; S.settings = c.settings; S.ev = c.ev;
+  S.onboarded = true; S.schemaVersion = c.schemaVersion; S.gen = (S.gen || 0) + 1; migrate(); save(); applyLook(); restoreSc(); restoreTq(); syncReminder(false);
   ST.session = null; ST.quiz = null; ST.game = null;
 }
 function backupSummary(o) {
@@ -154,7 +148,7 @@ function hasProgress(raw) { try { const o = JSON.parse(raw); return !!(o && ((o.
 /* at start: localStorage was empty (wasEmpty is read before load) and the copy holds progress: put it back and reload */
 function idbCheck(wasEmpty) {
   if (!IDB_ON) return;
-  const done = () => { idbChecked = true; if (localStorage.getItem(KEY)) mirrorSoon(); };
+  const done = () => { idbChecked = true; try { if (localStorage.getItem(KEY)) mirrorSoon(); } catch (e) { /* storage blocked */ } };
   idbDo('readonly', st => st.get('state')).then(o => {
     if (wasEmpty && o && o.reset === RESET_AT && hasProgress(o.main) && !Object.keys(S.prog).length) {
       try {
@@ -285,9 +279,9 @@ function two(n) { return (n < 10 ? '0' : '') + n; }
 /* ---------- the cloud backup (sync.js, optional) ----------
    Signed in with Google, the state is merged with the copy in the cloud after a change and when the app comes back to the
    front; signed out, or with no config, nothing here does anything. localStorage stays the source of truth */
-function syncState() { return { prog: S.prog, edits: S.edits, best: S.best, fav: S.fav, miss: S.miss, settings: S.settings, schemaVersion: S.schemaVersion, onboarded: S.onboarded, gen: S.gen || 0, at: S.at || 0 }; }
+function syncState() { return { prog: S.prog, edits: S.edits, best: S.best, fav: S.fav, miss: S.miss, settings: S.settings, schemaVersion: S.schemaVersion, onboarded: S.onboarded, gen: S.gen || 0, at: S.at || 0, ev: S.ev || {} }; }
 function syncPut(m) {
-  S.prog = m.prog; S.edits = m.edits; S.best = m.best; S.fav = m.fav; S.miss = m.miss;
+  S.prog = m.prog; S.edits = m.edits; S.best = m.best; S.fav = m.fav; S.miss = m.miss; S.ev = m.ev || {};
   S.settings = Object.assign({ order: 'freq', newPerDay: 10, size: 'm' }, m.settings);
   S.onboarded = S.onboarded || !!m.onboarded; S.schemaVersion = m.schemaVersion || S.schemaVersion; S.gen = m.gen || 0;
   migrate(); save(true); applyLook(); restoreSc(); restoreTq(); restoreXw();
@@ -392,7 +386,7 @@ function openSettings(confirmReset) {
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('s-reset', () => openSettings(true));
   on('s-reset-no', () => openSettings());
-  on('s-reset-yes', () => { S.prog = {}; S.edits = {}; S.best = {}; S.fav = {}; S.miss = {}; S.gen = (S.gen || 0) + 1; save(); closeSheet(); toast('ההתקדמות אופסה'); ST.session = null; ST.quiz = null; ST.game = null; nav('learn', null, true); });
+  on('s-reset-yes', () => { S.prog = {}; S.edits = {}; S.best = {}; S.fav = {}; S.miss = {}; S.ev = {}; S.gen = (S.gen || 0) + 1; save(); closeSheet(); toast('ההתקדמות אופסה'); ST.session = null; ST.quiz = null; ST.game = null; nav('learn', null, true); });
 }
 /* 🛠️ the beta lab, in the APK only: move the date to any edition, or a day on, to try the daily boards, the archive and the lifelines */
 function setShift(n) { try { if (n) localStorage.setItem('aramit-beta-shift', String(n)); else localStorage.removeItem('aramit-beta-shift'); } catch (e) { /* ignore */ } }

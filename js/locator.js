@@ -1,29 +1,23 @@
 /* פשיטא: the game "איפה בגמרא?": which chapter and page a passage comes from, and the friend challenge */
 import './games.js';   /* first: keeps the modules running in order */
-import { $, APP_URL, PEREKS, S, SC, ST, VERSION, dafNum, esc, hebNum, ordPk, save, shuffle, toast, track } from './state.js';
+import { $, APP_URL, PEREKS, S, SC, ST, VERSION, esc, hebNum, ordPk, save, shuffle, toast, track } from './state.js';
 import { doneButtons, gem } from './learn.js';
 import { renderGames } from './games.js';
 import { copyText, shareLines } from './xw.js';
 import { R, calm, goBack, nav } from './main.js';
 
+import { LOC_MAX, LOC_N, LOC_NEAR, chapterDafs, chapterPts, dafPts } from './core.js';
+
 /* ---------- "איפה בגמרא?": which chapter and which page a short passage of the tractate comes from ----------
-   Ten passages a round, up to 10 points each. Stage 1 picks the chapter out of all 24: a wrong chapter ends the question
-   (2 points for the next or the previous chapter, 0 for any other). Stage 2 picks the page out of the pages of that
-   chapter: 10 for the exact page, 8, 7, 5 for one, two or three pages off, 4 for anything further in the chapter.
-   The passages (www/passages.js: mishnayot, well known baraitot and anchors of the page; one mode since 1.9, the extreme
-   mode was dropped) load only when the game opens. The one personal best is S.best.locN, the key of the old normal mode,
-   so the best kept in aramit-shabbat-v1 (and in the cloud backup) carries over; an old locX is left alone and unused */
-const LOC_N = 10;
+   Ten passages a round, up to 100 points each (core.js: dafPts, chapterPts). Stage 1 picks the chapter out of all 24: a wrong
+   chapter ends the question (LOC_NEAR for the next or the previous chapter, 0 for any other). Stage 2 picks the page out of the
+   pages of that chapter: 100 for the exact page, 85, 70, 55 for one, two or three pages off, 40 for anything further in the
+   chapter. The passages (www/passages.js: mishnayot, well known baraitot and anchors of the page; one mode since 1.9, the
+   extreme mode was dropped) load only when the game opens. The one personal best is S.best.locN, the key of the old normal
+   mode, so the best kept in aramit-shabbat-v1 (and in the cloud backup) carries over; an old locX is left alone and unused */
 /* chapters that open at the top of an amud aleph, so the page before is the last page of the chapter before them */
 const PK_TOP = new Set([5, 18]);
-function pkDafs(k) {
-  const d0 = dafNum(PEREKS[k][1]);
-  if (k + 1 >= PEREKS.length) return [d0, 157];
-  const nx = PEREKS[k + 1][1], d1 = dafNum(nx) - (PK_TOP.has(k + 1) ? 1 : 0);
-  return [d0, d1];
-}
-const LOC_MAX = 1000, LOC_NEAR = 20; /* 100 a passage; a chapter next to the right one earns LOC_NEAR */
-function dafPts(dist) { return dist === 0 ? 100 : dist === 1 ? 85 : dist === 2 ? 70 : dist === 3 ? 55 : 40; }
+function pkDafs(k) { return chapterDafs(PEREKS, k, PK_TOP, 157); }
 function locColor(p) { return p >= 100 ? 'g' : p >= 40 ? 'y' : 'r'; }
 function locNum(n) { return n >= 1000 ? String(n).replace(/(\d)(?=(\d{3})+$)/g, '$1,') : String(n); }
 let locLoading = null;
@@ -194,7 +188,7 @@ function renderLoc() {
   ST.view.querySelectorAll('.pkb').forEach(b => { b.onclick = () => {
     if (g.stage !== 'pk') return; const i = +b.dataset.k; g.pk = i;
     if (i === k) { g.stage = 'daf'; b.classList.add('right'); setTimeout(() => { if (ST.game === g && R.sub === 'loc') { renderLoc(); locScroll('.dafgrid'); } }, 260); return; }
-    g.pts.push(Math.abs(i - k) === 1 ? LOC_NEAR : 0); g.stage = 'done'; renderLoc(); locScroll('.locres');
+    g.pts.push(chapterPts(i, k)); g.stage = 'done'; renderLoc(); locScroll('.locres');
   }; });
   ST.view.querySelectorAll('.dfb').forEach(b => { b.onclick = () => {
     if (g.stage !== 'daf') return; const d = +b.dataset.d; g.daf = d;

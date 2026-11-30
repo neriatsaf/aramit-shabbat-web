@@ -4,7 +4,7 @@ import { norm, xwLetters } from './rules.js';
 import { $, APP_URL, CN, D, NATIVE, PEREKS, S, ST, XWN, cSource, countLine, dafName, esc, getGlossForMode, gloss, lazyWait, ordPk, pkOf, save, toast, track } from './state.js';
 import { dayOf } from './learn.js';
 import { DEL_SVG } from './dict.js';
-import { BK, XE, XKEYS, bindLabNav, copyText, shareResult, labNavHtml, openArchWD, shareLines, xwAns, xwEdition, xwEntry, xwSrc } from './xw.js';
+import { BK, XE, XKEYS, bindLabNav, shareResult, labNavHtml, openArchWD, shareLines, xwAns, xwEdition, xwEntry, xwSrc } from './xw.js';
 import { localDay, now, shareBackup } from './settings.js';
 import { goBack, nav } from './main.js';
 
