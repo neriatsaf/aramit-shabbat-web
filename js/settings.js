@@ -346,6 +346,7 @@ function openSettings(confirmReset) {
     '<button class="link start" id="s-text">גיבוי ושחזור כטקסט</button></div>' +
     betaLabHtml() +
     '<button class="btn line wide" id="s-help">איך לומדים באפליקציה</button>' +
+    '<a class="btn line wide" id="s-about" href="about.html">אודות פשיטא ושאלות נפוצות</a>' +
     '<a class="btn line wide" id="s-feedback" href="' + feedbackUrl() + '">דיווח על טעות</a>' +
     (confirmReset
       ? '<div class="note">האיפוס ימחק את ההתקדמות ב־' + st.seen + ' ערכים, את המועדפים, את רשימת הטעויות, את השיאים ואת הפירושים שערכת. אי אפשר לבטל אותו.</div><div class="two"><button class="btn bad" id="s-reset-yes">למחוק הכול</button><button class="btn ghost" id="s-reset-no">ביטול</button></div>'
