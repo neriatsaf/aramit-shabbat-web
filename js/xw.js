@@ -1,6 +1,6 @@
 /* פשיטא: the arrow crossword (תשחץ): the daily board, personal boards, the archive, the board on screen */
 import './locator.js';   /* first: keeps the modules running in order */
-import { answerInGloss, norm, plainHebrew, rootLeak, xwLetters, xwVague } from './rules.js';
+import { acronymLeak, answerInGloss, norm, plainHebrew, rootLeak, xwLetters, xwVague } from './rules.js';
 import { $, APP_URL, BETA, CN, D, NATIVE, PEREKS, S, SC, ST, WORDS, XWN, bare, bindSeg, cSource, countLine, dafName, esc, getGlossForMode, gloss, inScope, lazyWait, loadScript, noParens, ordPk, pid, sameMeaning, save, short, shuffle, timers, toast, track } from './state.js';
 import { dayOf, holdLabel, reviewHtml, xwStreakInfo } from './learn.js';
 import { DEL_SVG, drillOn } from './dict.js';
@@ -89,21 +89,25 @@ const XN = 9;
 /* a word that is not clean (a prefix, the same as in Hebrew, a letter's name) is never asked for (XW_SKIP, tools/make-xwskip.js) */
 let XW_SKIP = new Set();
 /* nor an entry of the expanded store whose whole meaning is the same word in Hebrew (עיניהן: עיניהם; plainHebrew, rules.js) */
-const xwOk = (e, txt, lim) => { const o = xwOv(e), t = o || txt; return !XW_SKIP.has(xwSrc(e) + ':' + e.w) && !(e.ext && plainHebrew(e.w, e.m0)) && t.length <= lim && !answerInGloss(e.w, o || (e.bk ? e.s : e.m0)) && !xwVague(e.w, t) && !rootLeak(e.w, String(t).replace(/\s*\([^)]*\)/g, '')); };
+const xwOk = (e, txt, lim) => { const o = xwOv(e), t = o || txt; return !XW_SKIP.has(xwSrc(e) + ':' + e.w) && !(e.ext && plainHebrew(e.w, e.m0)) && t.length <= lim && !answerInGloss(e.w, o || (e.bk ? e.s : e.m0)) && !xwVague(e.w, t) && !rootLeak(e.w, String(t).replace(/\s*\([^)]*\)/g, '')) && !acronymLeak(e.w, t); };
 let XW_ALL = [], XW_TWO = [];
 /* the crossword pools, once bank.js and xwclues.js are in */
 function xwInit() {
   XWC = window.XW_CLUES || {}; XW_SKIP = new Set(window.XW_SKIP || []);
   XW_ALL = WORDS.filter(e => /^[א-ת]{3,7}$/.test(e.w) && !(e.ext && /בעל כמה פירושים/.test(e.m0)) && xwOk(e, e.cn ? e.s : short(e), 34));
-  BK.forEach(e => { if (/^[א-ת]{3,7}$/.test(e.w) && xwOk(e, e.s, 40)) XW_ALL.push(e); });
+  const seenAll = new Set(XW_ALL.map(e => norm(e.w)));
+  BK.forEach(e => { if (/^[א-ת]{3,7}$/.test(e.w) && !seenAll.has(norm(e.w)) && xwOk(e, e.s, 40)) { seenAll.add(norm(e.w)); XW_ALL.push(e); } });
   XW_TWO = WORDS.filter(e => XW_TWO_OK.has(e.w) && xwOk(e, e.cn ? e.s : short(e), 34));
-  BK.forEach(e => { if (XW_TWO_OK.has(e.w) && xwOk(e, e.s, 40)) XW_TWO.push(e); });
+  const seenTwo = new Set(XW_TWO.map(e => norm(e.w)));
+  BK.forEach(e => { if (XW_TWO_OK.has(e.w) && !seenTwo.has(norm(e.w)) && xwOk(e, e.s, 40)) { seenTwo.add(norm(e.w)); XW_TWO.push(e); } });
 }
-/* two-letter answers, for the rectangular personal board only (decided with the owner 24.11.2026): a short board of a single
-   chapter rarely fills without them. Only clean, real words: no prefix (ב ל ד ו), no letter name (מם), nothing that is the
-   same as in Hebrew and presented as Aramaic (לה, כי), and no bare particle (קא). The old 9x9 generator keeps 3 to 7 letters */
+/* two-letter answers, for the rectangular personal board and the daily board: only clean, real words: no prefix (ב ל ד ו),
+   no letter name (מם), nothing that is the same as in Hebrew and presented as Aramaic (לה, כי), and no bare particle (קא).
+   The old 9x9 generator keeps 3 to 7 letters */
 const XW_TWO_OK = new Set(['בר', 'הא', 'אי', 'מי', 'מר', 'בי', 'חד', 'תא', 'נח', 'דא', 'תו', 'הך', 'הי', 'דל', 'חש', 'שב', 'הב',
-  'קב', 'קש', 'דף', 'פך', 'סם', 'טס', 'עף', 'סל', 'גץ', 'כס', 'רז', 'טב', 'רב', 'שס', 'רן', 'טז', 'שך']);
+  'קב', 'קש', 'דף', 'פך', 'סם', 'טס', 'עף', 'סל', 'גץ', 'כס', 'רז', 'טב', 'רב', 'שס', 'רן', 'טז', 'שך',
+  'דש', 'לש', 'צד', 'נר', 'אב', 'גז', 'פת', 'טל',
+  'גת', 'כד', 'בא', 'צו', 'תם', 'שן', 'גט', 'גר', 'עד', 'גד', 'דן', 'חם', 'שת', 'עי']);
 const xwCfg = { src: 'all', pereks: [] };
 function restoreXw() {
   const c = S.settings.xw || {};
@@ -1002,4 +1006,4 @@ document.addEventListener('keydown', ev => {
   else if (k === ' ') { ev.preventDefault(); const ws = ST.xg.cw[ST.xg.cur]; if (ws && ws.length > 1) { ST.xg.act = ws.find(i => i !== ST.xg.act); ST.xg._tp = null; xwPatch(); xwSaveSoon(); } }
 });
 
-export { BK, XE, XKEY, XKEYS, XW_ALL, XW_TWO, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
+export { BK, XE, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };

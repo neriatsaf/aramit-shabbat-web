@@ -92,4 +92,44 @@ function plainHebrew(w, gloss) {
   return heKey(a) === heKey(g);
 }
 
-export { HE_KEEP, answerInGloss, norm, plainHebrew, rootLeak, stripPrefix, xwLetters, xwVague };
+/* an abbreviation clue (marked with (ר"ת)) must not spell out the acronym itself: no contiguous run of words in the
+   definition may have initials (as written, or after stripping a Hebrew prefix ה ו ב ל כ מ ש) that match the answer */
+function acronymLeak(ans, clue) {
+  if (!/\(ר["״]ת\)/.test(String(clue))) return '';
+  const clean = String(clue).replace(/\(ר["״]ת\)/g, ' ');
+  const words = (clean.match(/[\u05d0-\u05ea"׳״']+/g) || []).map(w => w.replace(/["׳״']/g, '')).filter(Boolean);
+  const parts = String(ans).trim().split(/\s+/).map(x => norm(xwLetters(x))).filter(Boolean);
+  const targets = new Set([norm(xwLetters(ans))]);
+  if (parts.length > 1) {
+    const last = parts[parts.length - 1];
+    targets.add(last);
+    if (last.startsWith('ה') && last.length >= 3) targets.add(last.slice(1));
+  }
+  const initOpts = w => {
+    const b = w.replace(/[ךםןףץ]/g, c => FIN[c]);
+    const o = new Set([b[0]]);
+    if (b.length >= 3 && /^[הובלכמש]/.test(b[0])) o.add(b[1]);
+    if (b.length >= 4 && /^(וה|וב|ול|ומ|וכ|וש|שה|שב|של|שמ|שכ)/.test(b)) o.add(b[2]);
+    if (b.length >= 3 && b[0] === 'ו') { o.add('ו' + b[1]); if (b.length >= 4 && /^ו[הבלכמש]/.test(b)) o.add('ו' + b[2]); }
+    return [...o];
+  };
+  const opts = words.map(initOpts);
+  function matchAt(tgt, pos, wi) {
+    if (pos === tgt.length) return wi;
+    if (wi >= opts.length) return -1;
+    for (const step of opts[wi]) {
+      if (tgt.startsWith(step, pos)) { const end = matchAt(tgt, pos + step.length, wi + 1); if (end >= 0) return end; }
+    }
+    return -1;
+  }
+  for (const tgt of targets) {
+    if (tgt.length < 2) continue;
+    for (let i = 0; i < opts.length; i++) {
+      const end = matchAt(tgt, 0, i);
+      if (end > i) return words.slice(i, end).join(' ');
+    }
+  }
+  return '';
+}
+
+export { HE_KEEP, acronymLeak, answerInGloss, norm, plainHebrew, rootLeak, stripPrefix, xwLetters, xwVague };
