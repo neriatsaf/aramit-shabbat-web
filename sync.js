@@ -28,7 +28,7 @@
   /* the settings that travel between devices. Everything else (the look, text size, the reminder, file backups, hints
      already shown) belongs to the device and is never taken from the cloud */
   const SHARED_SETTINGS = ['order', 'newPerDay', 'smode', 'sc', 'tq', 'cq', 'xw', 'locRecent',
-    'xwDays', 'wdDays', 'xwDaily', 'wdLast', 'arch', 'shieldSeen', 'studyDays'];
+    'xwDays', 'wdDays', 'xwDaily', 'wdLast', 'arch', 'shieldSeen', 'studyDays', 'wdStats'];
   /* the best scores where a lower number is the better one (moves or seconds) */
   const LOWER_BEST = new Set(['match', 'cmatch']);
 
@@ -160,6 +160,7 @@
       if (sa.arch || sb.arch) st.arch = mergeArch(sa.arch, sb.arch);
       if (sa.shieldSeen || sb.shieldSeen) st.shieldSeen = Object.assign({}, obj(sb.shieldSeen), obj(sa.shieldSeen));
       if (sa.xwDaily || sb.xwDaily) st.xwDaily = clone(laterDay(sa.xwDaily, sb.xwDaily));
+      if (sa.wdStats || sb.wdStats) st.wdStats = mergeWdStats(sa.wdStats, sb.wdStats);
       if (sa.wdLast || sb.wdLast) {
         const x = sa.wdLast, y = sb.wdLast;
         st.wdLast = clone(isObj(x) && isObj(y) && x.day === y.day ? (y.won && !x.won ? y : x) : laterDay(x, y));
@@ -170,6 +171,20 @@
     for (const k in sa) if (!SHARED_SETTINGS.includes(k)) out.settings[k] = clone(sa[k]);
     for (const k in out.settings) if (!SHARED_SETTINGS.includes(k) && !(k in sa)) delete out.settings[k];
     ['prog', 'edits', 'best', 'fav', 'miss'].forEach(k => { out[k] = obj(out[k]); });
+    return out;
+  }
+
+  /* the Wordle statistics (1.15): the record that counted more games wins whole, so its spread of guesses stays true to
+     its count; then more wins. The fewest guesses ever is the better of the two, and the last day counted the later one */
+  function mergeWdStats(x, y) {
+    if (!isObj(x)) return clone(isObj(y) ? y : undefined);
+    if (!isObj(y)) return clone(x);
+    const px = num(x.played), py = num(y.played), wx = num(x.won), wy = num(y.won);
+    const out = clone(py > px || (py === px && wy > wx) ? y : x);
+    const bs = [x.best, y.best].filter(b => Number.isFinite(b) && b >= 1);
+    if (bs.length) out.best = Math.min.apply(null, bs);
+    const ls = [x.last, y.last].filter(d => typeof d === 'string' && d);
+    if (ls.length) out.last = ls.sort().pop();
     return out;
   }
 
@@ -279,7 +294,7 @@
   }
 
   const Sync = {
-    mergeState, stable,
+    mergeState, mergeWdStats, stable,
     configured,
     /* hooks: { get() the state now, put(state) take a merged state in, changed() redraw, version } */
     init(h) {

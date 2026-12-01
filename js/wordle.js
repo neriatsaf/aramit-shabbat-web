@@ -1,12 +1,13 @@
 /* פשיטא: the Wordle of the tractate: one word of five letters a day, six guesses */
 import './xw.js';   /* first: keeps the modules running in order */
 import { norm, xwLetters } from './rules.js';
-import { $, APP_URL, CN, D, NATIVE, PEREKS, S, ST, XWN, cSource, countLine, dafName, esc, getGlossForMode, gloss, lazyWait, ordPk, pkOf, save, toast, track } from './state.js';
+import { $, APP_URL, BYID, CN, D, NATIVE, PEREKS, S, ST, XWN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, gloss, lazyWait, ordPk, pid, pkOf, save, starHtml, toast, track } from './state.js';
+import { wdScore, wdStatsAdd, wdStatsOf } from './core.js';
 import { dayOf } from './learn.js';
 import { DEL_SVG } from './dict.js';
 import { BK, XE, XKEYS, bindLabNav, shareResult, labNavHtml, openArchWD, shareLines, xwAns, xwEdition, xwEntry, xwSrc } from './xw.js';
 import { localDay, now, shareBackup } from './settings.js';
-import { goBack, nav } from './main.js';
+import { bindInstall, goBack, installHtml, nav } from './main.js';
 
 /* ---------- Wordle of the tractate (וורדל מסכת שבת): one word of five letters a day, six guesses ----------
    The word of the day comes from the list prepared in daily-boards.js, so it is the same on every device.
@@ -42,12 +43,7 @@ function heWords() {
 }
 function wdValid(w) { w = norm(w); const h = heWords(); return wdDict().has(w) || !!(h && h.has(w)); }
 function wdShow(ch, i) { return i === 4 && W_FIN[ch] ? W_FIN[ch] : ch; }
-function wdScore(g, ans) {
-  const out = ['x', 'x', 'x', 'x', 'x'], left = {};
-  for (let i = 0; i < 5; i++) { if (g[i] === ans[i]) out[i] = 'g'; else left[ans[i]] = (left[ans[i]] || 0) + 1; }
-  for (let i = 0; i < 5; i++) if (out[i] !== 'g' && left[g[i]]) { out[i] = 'y'; left[g[i]]--; }
-  return out;
-}
+/* the colours of a guess (wdScore) and the statistics (wdStatsOf, wdStatsAdd) are pure logic in core.js, checked in node */
 function wdToday() { return wdFor(localDay(), false); }
 function wdFor(day, arch) {
   const refs = (window.DAILY && window.DAILY.wordle) || []; if (!refs.length) return null;
@@ -69,10 +65,12 @@ function wdChapter(e) {
   const k = e.cn ? e.pk : (Number.isInteger(e.pk) ? e.pk : pkOf(e.a));
   return 'פרק ' + ordPk(k) + ': ' + PEREKS[k][0];
 }
-function startWordle() { if (lazyWait(XWN, startWordle)) return; ST.wd = wdToday(); if (!ST.wd) { toast('המילה היומית לא נמצאה'); return; } nav('games', 'wordle'); }
+function startWordle() { if (lazyWait(XWN, startWordle)) return; ST.wd = wdToday(); if (!ST.wd) { toast('המילה היומית לא נמצאה'); return; } track('wordle_start', { ed: ST.wd.ed, resumed: ST.wd.rows.length ? 1 : 0, done: ST.wd.done ? 1 : 0 }); nav('games', 'wordle'); }
 function renderWordle() {
   const g = ST.wd; heWordsLoad();
-  ST.view.className = 'panel tight';
+  /* in play the board fits the screen without scrolling; once it ends, the summary under it is longer than the screen, so the
+     screen scrolls (1.15) and the tiles keep a fixed size */
+  ST.view.className = g.done ? 'panel' : 'panel tight';
   const rows = [];
   for (let r = 0; r < 6; r++) {
     const word = g.rows[r] || (r === g.rows.length && !g.done ? g.cur : ''), sc = g.rows[r] ? wdScore(g.rows[r], g.ans) : null;
@@ -84,7 +82,7 @@ function renderWordle() {
   g.rows.forEach(w => wdScore(w, g.ans).forEach((v, i) => { const c = w[i]; if (!st[c] || rank[v] > rank[st[c]]) st[c] = v; }));
   const keyCls = ch => { const v = st[norm(ch)]; return v ? ' class="k-' + v + '"' : ''; };
   const end = g.done ? wdEndHtml() : '';
-  ST.view.innerHTML = '<div class="wd"><div class="row between"><b class="wtitle">וורדל מסכת שבת #' + g.ed + (g.arch ? ' (ארכיון)' : '') + '</b><span>' + (g.done ? '' : '<button class="link" id="wd-hint"' + (g.hint ? ' disabled' : '') + '>רמז 💡</button> ') + '<button class="link" id="quit">חזרה</button></span></div>' +
+  ST.view.innerHTML = '<div class="wd' + (g.done ? ' done' : '') + '"><div class="row between"><b class="wtitle">וורדל מסכת שבת #' + g.ed + (g.arch ? ' (ארכיון)' : '') + '</b><span>' + (g.done ? '' : '<button class="link" id="wd-hint"' + (g.hint ? ' disabled' : '') + '>רמז 💡</button> ') + '<button class="link" id="quit">חזרה</button></span></div>' +
     labNavHtml(g, g.ed, 'lw') +
     (g.peek ? '<p class="small wclue labpeek">🛠️ ' + esc(g.e.w) + ' (' + esc(g.ans) + '): ' + esc(getGlossForMode(g.e, 'dictionary')) + '</p>' : '') +
     (g.hint ? '<p class="small wclue">💡 ' + esc(wdClue(g.e)) + '</p>' : '') +
@@ -96,15 +94,17 @@ function renderWordle() {
   wdFit();
   bindLabNav(g, g.ed, openArchWD, renderWordle, 'lw');
   $('quit').onclick = goBack;
-  const hb = $('wd-hint'); if (hb) hb.onclick = () => { if (g.done || g.hint) return; g.hint = true; wdSave(); renderWordle(); };
+  const hb = $('wd-hint'); if (hb) hb.onclick = () => { if (g.done || g.hint) return; g.hint = true; track('wordle_hint', { ed: g.ed, guesses: g.rows.length, archive: g.arch ? 1 : 0 }); wdSave(); renderWordle(); };
   ST.view.querySelectorAll('.xkb [data-ch]').forEach(b => { b.onclick = () => wdType(b.dataset.ch); });
   const del = $('wd-del'); if (del) del.onclick = wdDel;
   const en = $('wd-enter'); if (en) en.onclick = wdEnter;
   const sh = $('wd-share'); if (sh) sh.onclick = () => shareResult(wdShareText(), 'wordle');
+  if (g.done) { bindStars(ST.view, renderWordle); bindInstall(true); }
 }
 function wdFit() {
   const grid = $('wd-grid'); if (!grid) return;
   const tabs = document.getElementById('tabs'); if (tabs) ST.view.style.paddingBottom = (tabs.offsetHeight + 4) + 'px';
+  if (ST.wd && ST.wd.done) { const cs0 = getComputedStyle(ST.view), wide0 = ST.view.clientWidth - parseFloat(cs0.paddingLeft) - parseFloat(cs0.paddingRight); grid.style.setProperty('--wt', Math.floor(Math.max(30, Math.min((wide0 - 24) / 5, 46))) + 'px'); return; }
   const kb = ST.view.querySelector('.xkb'), box = ST.view.querySelector('.wd'), cs = getComputedStyle(ST.view), gap = parseFloat(getComputedStyle(box).rowGap) || 0;
   /* on a short or crowded screen the keys get lower before the tiles get too small to read */
   let free = 0;
@@ -120,8 +120,22 @@ function wdFit() {
 }
 /* the word of a day that has ended gives way to today's word as soon as the reader touches the board */
 function wdRoll() { if (ST.wd && !ST.wd.arch && ST.wd.day !== localDay()) { ST.wd = wdToday(); if (ST.wd) { renderWordle(); toast('התחיל יום חדש: זו המילה של היום'); } return true; } return false; }
-function wdType(ch) { if (wdRoll()) return; const g = ST.wd; if (g.done || g.cur.length >= 5) return; g.cur += norm(ch); renderWordle(); }
-function wdDel() { if (wdRoll()) return; const g = ST.wd; if (g.done) return; g.cur = g.cur.slice(0, -1); renderWordle(); }
+/* typing touches only the five tiles of the row being typed (1.15), so a fast typist never waits for the whole screen to be
+   drawn again; a letter added pops for a moment. The whole screen is drawn on a guess, the hint, a new day or opening it */
+function wdPatchRow(added) {
+  const g = ST.wd, row = ST.view.querySelectorAll('#wd-grid .wrow')[g.rows.length];
+  if (!row) { renderWordle(); return; }
+  const ts = row.querySelectorAll('.wt');
+  for (let i = 0; i < 5; i++) {
+    const t = ts[i]; if (!t) continue;
+    const ch = g.cur[i] || '';
+    t.textContent = ch ? wdShow(ch, i) : '';
+    t.classList.toggle('full', !!ch);
+    if (added && i === g.cur.length - 1) { t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop'); }
+  }
+}
+function wdType(ch) { if (wdRoll()) return; const g = ST.wd; if (g.done || g.cur.length >= 5) return; g.cur += norm(ch); wdPatchRow(true); }
+function wdDel() { if (wdRoll()) return; const g = ST.wd; if (g.done || !g.cur) return; g.cur = g.cur.slice(0, -1); wdPatchRow(false); }
 function wdEnter() {
   if (wdRoll()) return;
   const g = ST.wd; if (g.done) return;
@@ -135,6 +149,8 @@ function wdEnter() {
   if (g.done) track('wordle_complete', { success: g.won, guesses: g.rows.length, hint: !!g.hint, archive: !!g.arch });
   if (g.done && g.arch) { if (!g.lab) { const a = S.settings.arch || { xw: {}, wd: {} }; if (g.won) a.wd[g.ed] = g.rows.length; S.settings.arch = a; save(); } }
   else if (g.done) {
+    /* the statistics start from the days won before this one (a veteran of 1.14 has wdDays only), then count today once */
+    S.settings.wdStats = wdStatsAdd(wdStatsOf(S.settings), g.day, g.won, g.rows.length);
     S.settings.wdLast = { day: g.day, n: g.rows.length, won: g.won, hint: g.hint };
     if (g.won) S.settings.wdDays = (S.settings.wdDays || []).filter(d => d !== g.day).concat([g.day]).sort().slice(-400);
     save();
@@ -145,15 +161,25 @@ function wdEndHtml() {
   const g = ST.wd, e = g.e, word = g.ans.split('').map(wdShow).join('');
   const def = e.cn ? e.s + '. ' + e.m0 : e.xe ? e.m0 : gloss(e);
   const src = e.cn ? cSource(e) : e.xe ? 'מונח שנוסף לאפליקציה' : countLine(e) + ', לראשונה ב' + dafName(e.a);
+  /* a star for an entry of the dictionary or a concept (the general terms and the bank have no place in the favourites), and
+     the sentence of the Gemara where the word stands (examples.js, loaded when first needed; exHtml fills it in) */
+  const star = BYID.get(pid(e)) === e ? starHtml(e) : '';
   return '<div class="wend"><p class="wres">' + (g.won ? 'פתרת ב-' + g.rows.length + ' ניסיונות' : 'הפעם לא. המילה הייתה:') + '</p>' +
-    '<b class="wword">' + esc(word) + '</b><p>' + esc(def) + '</p><p class="src">' + esc(src) + '</p>' +
-    (g.arch ? '' : streakLineHtml(streakInfo(S.settings.wdDays), 'הרצף בוורדל')) +
-    '<button class="btn wide" id="wd-share">שתף תוצאה</button></div>';
+    '<div class="wwrow"><b class="wword">' + esc(word) + '</b>' + star + '</div><p>' + esc(def) + '</p>' + exHtml(e) + '<p class="src">' + esc(src) + '</p>' +
+    (g.arch ? '' : streakLineHtml(streakInfo(S.settings.wdDays), 'הרצף בוורדל') + wdStatsHtml(wdStatsOf(S.settings), g.won ? g.rows.length : 0)) +
+    '<button class="btn wide" id="wd-share">שתף תוצאה</button>' + (g.arch ? '' : installHtml(true)) + '</div>';
+}
+/* the statistics in short: played, the share won and the best, then a bar for each number of guesses, the one of today marked */
+function wdStatsHtml(s, today) {
+  if (!s.played) return '';
+  const max = Math.max(1, ...s.dist), pct = Math.round(s.won / s.played * 100);
+  return '<div class="wstats"><div class="wsum"><span><b>' + s.played + '</b>שוחקו</span><span><b>' + pct + '%</b>הצלחה</span><span><b>' + (s.best || '-') + '</b>שיא ניסיונות</span></div>' +
+    '<div class="wdist" aria-label="התפלגות הניחושים">' + s.dist.map((n, i) => '<div class="wbar' + (today === i + 1 ? ' now' : '') + '"><i>' + (i + 1) + '</i><span style="width:' + Math.max(8, Math.round(n / max * 100)) + '%">' + n + '</span></div>').join('') + '</div></div>';
 }
 function wdShareText() {
   const g = ST.wd, link = APP_URL || (NATIVE ? '' : window.location.origin + window.location.pathname), n = streakOf(S.settings.wdDays);
   /* the clean form of 1.12.3: the edition and the tries on one line, then the squares of each guess; never the word itself */
-  return shareLines(['פשיטא | וורדל יומי #' + g.ed + (g.arch ? ' (ארכיון)' : '') + ' (' + (g.won ? g.rows.length : 'X') + '/6)'].concat(
+  return shareLines(['פשיטא | וורדל יומי #' + g.ed + (g.arch ? ' (ארכיון)' : '') + ' (' + (g.won ? g.rows.length : 'X') + '/6)' + (g.hint ? ' 💡' : '')].concat(
     g.rows.map(w => wdScore(w, g.ans).map(v => ({ g: '🟩', y: '🟨', x: '⬜' })[v]).join(''))));
 }
 /* the streak with its lifelines (🛡️), worked out afresh from the list of solved days, so it never drifts.

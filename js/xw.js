@@ -7,7 +7,7 @@ import { DEL_SVG, drillOn } from './dict.js';
 import { quizCfg } from './quiz.js';
 import { renderWordle, streakLineHtml, wdFor } from './wordle.js';
 import { closeSheet, localDay, openSheet, sheetOpen, two } from './settings.js';
-import { R, drawn, goBack, nav, render } from './main.js';
+import { R, bindInstall, drawn, goBack, installHtml, nav, render } from './main.js';
 
 function renderGameReview() {
   const ms = ST.game.mistakes || [];
@@ -408,9 +408,10 @@ function bindLabNav(g, ed, open, repaint, p) {
 function startXWDaily() {
   if (lazyWait(XWN, startXWDaily)) return;
   const day = localDay(), saved = xwLoad();
-  if (saved && saved.day === day && saved.b.anchor) { xwOpen(saved); return; }
+  if (saved && saved.day === day && saved.b.anchor) { track('xw_daily_start', { ed: saved.b.ed, resumed: 1 }); xwOpen(saved); return; }
   const b = xwDailyBoard(day);
   if (!b) { toast('הלוח היומי לא נמצא'); return; }
+  track('xw_daily_start', { ed: b.ed, resumed: 0 });
   const g = xwGame(b); g.day = day; xwOpen(g);
 }
 function xwGame(b) {
@@ -927,12 +928,14 @@ function xwSummary() {
     '<div class="review xwlist">' + words.map(w => '<div' + (g.b.anchor && w === g.b.words[0] ? ' class="anc"' : '') + '><b>' + esc(w.e.w) + '</b> <span>' + esc(xwDef(w.e)) + '</span>' + xwMore(w.e) + '</div>').join('') + '</div>' +
     (g.done ? '<button class="btn wide" id="xs-new">לוח חדש</button>' : '<button class="btn wide" id="xs-back">חזרה ללוח</button>') +
     '<button class="btn line wide" id="xs-share">שתף תוצאה</button>' +
+    (g.done && g.day && !g.arch ? installHtml(true) : '') +
     '<button class="link" id="xs-close">' + (g.done ? 'סגירה' : 'יציאה מהלוח') + '</button>');
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('xs-new', () => { closeSheet(); startXW(); });
   on('xs-back', closeSheet);
   on('xs-share', () => shareResult(xwShareText(), 'crossword'));
   on('xs-close', () => { closeSheet(); if (!g.done) goBack(); });
+  bindInstall(true);
 }
 /* copy to the clipboard, with the older route for web views that refuse the newer one */
 function copyText(text) {

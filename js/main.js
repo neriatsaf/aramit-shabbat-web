@@ -165,12 +165,24 @@ let installEv = null;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IN_APP = /WhatsApp|FBAN|FBAV|Instagram|Line\/|; wv\)/.test(navigator.userAgent);
 const IOS_OTHER = IOS && /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
-function installHidden() { try { return Date.now() < +(localStorage.getItem('aramit-install-hide') || 0); } catch (e) { return false; } }
-/* shown only in a browser, never inside the Android app or once opened from the home screen */
-function installHtml() {
+const INSTALL_HIDE = 'aramit-install-hide';
+function installHidden() { try { return Date.now() < +(localStorage.getItem(INSTALL_HIDE) || 0); } catch (e) { return false; } }
+/* shown only in a browser, never inside the Android app or once opened from the home screen, and not for 30 days after
+   "סגירה". soft (1.15): the small form under the summary of a daily crossword or Wordle, with ids of its own so it never
+   clashes with the card of the learning screen: the install button where the browser offers one, a link to the iPhone
+   steps in Safari, and nothing at all elsewhere */
+function installHtml(soft) {
   if (NATIVE || STANDALONE || installHidden()) return '';
+  const p = soft ? 'ins-s' : 'ins';
+  if (soft) {
+    let how;
+    if (installEv) how = '<button class="btn line wide" id="ins-s-go">התקנה למסך הבית</button>';
+    else if (IOS && !IN_APP && !IOS_OTHER) how = '<button class="link" id="ins-s-ios">איך מוסיפים למסך הבית באייפון?</button>';
+    else return '';
+    return '<div class="install soft" id="install-s"><div class="row between"><b>משחקים כל יום? הוסיפו את פשיטא למסך הבית</b><button class="link" id="ins-s-x" aria-label="סגירה">סגירה</button></div>' + how + '</div>';
+  }
   let how;
-  if (installEv) how = '<button class="btn wide" id="ins-go">התקנה כאפליקציה</button>';
+  if (installEv) how = '<button class="btn wide" id="' + p + '-go">התקנה כאפליקציה</button>';
   else if (IOS && (IN_APP || IOS_OTHER)) how = '<p class="small">באייפון: פתחו את הקישור בספארי, ושם: כפתור השיתוף ואז "הוסף למסך הבית".</p>';
   else if (IOS) how = '<p class="small">באייפון: כפתור השיתוף בתחתית ספארי, ואז "הוסף למסך הבית".</p>';
   else if (IN_APP) how = '<p class="small">פתחו את הקישור בדפדפן (בתפריט: פתיחה ב-Chrome), ושם בחרו "הוספה למסך הבית".</p>';
@@ -178,9 +190,19 @@ function installHtml() {
   return '<div class="install" id="install"><div class="row between"><b>הוסף כאפליקציה למסך הבית</b><button class="link" id="ins-x" aria-label="סגירה">סגירה</button></div>' +
     '<p class="small muted">כך היא נפתחת במסך מלא ועובדת גם בלי רשת.</p>' + how + '</div>';
 }
-function bindInstall() {
-  const x = $('ins-x'); if (x) x.onclick = () => { try { localStorage.setItem('aramit-install-hide', String(Date.now() + 30 * 86400000)); } catch (e) { /* ignore */ } const b = $('install'); if (b) b.remove(); };
-  const go = $('ins-go'); if (go) go.onclick = () => { const ev = installEv; installEv = null; ev.prompt(); ev.userChoice.then(() => { const b = $('install'); if (b) b.remove(); }); };
+function installGone() { document.querySelectorAll('.install').forEach(b => b.remove()); }
+/* the browser's own install prompt, from the card, the summary or settings (where: which of them, for the measurement) */
+function canInstall() { return !!installEv && !NATIVE && !STANDALONE; }
+function promptInstall(where) {
+  const ev = installEv; if (!ev) return;
+  installEv = null; track('install_prompt_click', { where });
+  ev.prompt(); ev.userChoice.then(c => { if (c && c.outcome === 'dismissed') track('install_dismiss', { where, how: 'prompt' }); installGone(); }).catch(() => { /* ignore */ });
+}
+function bindInstall(soft) {
+  const p = soft ? 'ins-s' : 'ins', where = soft ? 'summary' : 'learn';
+  const x = $(p + '-x'); if (x) x.onclick = () => { try { localStorage.setItem(INSTALL_HIDE, String(Date.now() + 30 * 86400000)); } catch (e) { /* ignore */ } track('install_dismiss', { where, how: 'close' }); installGone(); };
+  const go = $(p + '-go'); if (go) go.onclick = () => promptInstall(where);
+  const ios = $(p + '-ios'); if (ios) ios.onclick = () => { track('install_prompt_click', { where, how: 'ios' }); iosHint(true); };
 }
 /* the bar "גרסה חדשה זמינה" floats over the bottom of the screen: screens and open sheets get room under their content for
    it (body.has-upd and --upd-h in style.css), so it never hides the end of a sheet such as the version line of settings (1.10.2) */
@@ -192,7 +214,7 @@ function updBar(onTap) {
 }
 if (!NATIVE) {
   window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEv = ev; if (R.tab === 'learn' && !R.sub) { const keep = ST.view; ST.view = PANEL.learn; const b = $('install'); if (b) b.remove(); PANEL.learn.insertAdjacentHTML('beforeend', installHtml()); bindInstall(); ST.view = keep; } });
-  window.addEventListener('appinstalled', () => { track('appinstalled'); const b = document.getElementById('install'); if (b) b.remove(); });
+  window.addEventListener('appinstalled', () => { track('appinstalled'); installGone(); });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     const had = !!navigator.serviceWorker.controller;
     let asked = false;
@@ -269,4 +291,4 @@ try {
   if (!NATIVE && 'serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.daily && S.onboarded) startDaily(); });
 } catch (e) { /* no notifications here */ }
 
-export { IN_APP, IOS, IOS_OTHER, R, bindInstall, calm, drawn, goBack, installHtml, nav, render };
+export { IN_APP, IOS, IOS_OTHER, R, bindInstall, calm, canInstall, drawn, goBack, installHtml, nav, promptInstall, render };

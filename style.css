@@ -295,6 +295,8 @@ body.xwmode .top{display:none}
 /* Wordle of the tractate */
 .wd{display:flex;flex-direction:column;gap:8px;align-items:center;height:100%}
 .wd>.row{width:100%}
+.wd.done{height:auto}
+.wd.done .wgrid{margin:4px 0}
 .wtitle{font-family:var(--f-word);font-size:1.1rem}
 .wclue{margin:0;align-self:stretch;text-align:center;color:var(--gold)}
 .wgrid{display:flex;flex-direction:column;gap:6px;margin:auto 0}
@@ -318,6 +320,23 @@ body.xwmode .top{display:none}
 .xkb.nofin button.del{flex:0 0 calc((100% - 36px) / 9.5 * 1.5)}
 .wend{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:4px;text-align:center}
 .wend p{margin:0}
+.wt.pop{animation:wpop .12s ease-out}
+@keyframes wpop{0%{transform:scale(1)}50%{transform:scale(1.1)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){.wt.pop{animation:none}}
+.wwrow{display:flex;align-items:center;justify-content:center;gap:2px}
+.wend .star{grid-row:auto;grid-column:auto;margin:0;min-height:40px}
+.wend .ctx{margin:4px 0}
+.wstats{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px;padding-top:8px;border-top:1px solid var(--line)}
+.wsum{display:flex;justify-content:space-around;gap:6px}
+.wsum span{display:flex;flex-direction:column;font-size:.8rem;color:var(--muted);line-height:1.2}
+.wsum b{font-size:1.25rem;color:var(--ink)}
+.wdist{display:flex;flex-direction:column;gap:3px;direction:rtl}
+.wbar{display:flex;align-items:center;gap:6px;font-size:.82rem}
+.wbar i{font-style:normal;width:1em;text-align:center;color:var(--muted);flex:none}
+.wbar span{min-width:1.6em;box-sizing:border-box;background:#7A8394;color:#FFFFFF;border-radius:4px;padding:1px 6px;text-align:end;font-weight:700}
+.wbar.now span{background:#3E9B5F}
+.install.soft{margin-top:6px;text-align:start}
+.install.soft b{font-size:.92rem}
 .wres{font-weight:700}
 .wword{font-family:var(--f-word);font-size:1.8rem;letter-spacing:.06em}
 .xwlist .anc b{color:var(--gold)}

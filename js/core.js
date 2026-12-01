@@ -80,6 +80,49 @@ function chapterDafs(PEREKS, k, top, last) {
   return [d0, dn(PEREKS[k + 1][1]) - (top.has(k + 1) ? 1 : 0)];
 }
 
+/* ---------- the Wordle of the day: score and statistics ---------- */
+/* the colours of one guess against the answer, letter by letter: g in place, y elsewhere in the word, x not in it (a letter
+   repeated in the guess is gold only as many times as the answer still holds it) */
+function wdScore(g, ans) {
+  const out = ['x', 'x', 'x', 'x', 'x'], left = {};
+  for (let i = 0; i < 5; i++) { if (g[i] === ans[i]) out[i] = 'g'; else left[ans[i]] = (left[ans[i]] || 0) + 1; }
+  for (let i = 0; i < 5; i++) if (out[i] !== 'g' && left[g[i]]) { out[i] = 'y'; left[g[i]]--; }
+  return out;
+}
+/* S.settings.wdStats (1.15): { played, won, dist: guesses 1 to 6 of the wins, best: fewest guesses in a win (0 none),
+   last: the last day counted }. Daily games only, never the archive, and each day once. A state saved before 1.15 has only
+   wdDays (the days won) and wdLast: the statistics start from them, so a veteran sees his wins at once (losses before 1.15
+   were never kept). Returns a fresh object and never changes the settings */
+const wdStatsZero = () => ({ played: 0, won: 0, dist: [0, 0, 0, 0, 0, 0], best: 0, last: '' });
+function wdStatsOf(st) {
+  st = isObj(st) ? st : {};
+  const w = st.wdStats;
+  if (isObj(w)) {
+    const o = wdStatsZero(), dist = Array.isArray(w.dist) ? w.dist : [];
+    for (let i = 0; i < 6; i++) o.dist[i] = Math.max(0, Math.floor(+dist[i] || 0));
+    o.played = Math.max(0, Math.floor(+w.played || 0)); o.won = Math.min(o.played, Math.max(0, Math.floor(+w.won || 0)));
+    o.best = w.best >= 1 && w.best <= 6 ? Math.floor(w.best) : 0; o.last = typeof w.last === 'string' ? w.last : '';
+    return o;
+  }
+  const o = wdStatsZero(), days = Array.isArray(st.wdDays) ? st.wdDays.filter(d => typeof d === 'string') : [], L = isObj(st.wdLast) ? st.wdLast : null;
+  o.played = o.won = days.length;
+  if (days.length) o.last = days.slice().sort().pop();
+  if (L && typeof L.day === 'string') {
+    if (L.won && L.n >= 1 && L.n <= 6 && days.indexOf(L.day) >= 0) { o.dist[L.n - 1]++; o.best = L.n; }
+    if (!L.won && days.indexOf(L.day) < 0) o.played++;
+    if (L.day > o.last) o.last = L.day;
+  }
+  return o;
+}
+/* one daily game ended on day (YYYY-MM-DD): won, in n guesses. A day already counted (or earlier) changes nothing */
+function wdStatsAdd(stats, day, won, n) {
+  const o = wdStatsOf({ wdStats: isObj(stats) ? stats : wdStatsZero() });
+  if (typeof day !== 'string' || (o.last && day <= o.last)) return o;
+  o.played++; o.last = day;
+  if (won && n >= 1 && n <= 6) { o.won++; o.dist[n - 1]++; if (!o.best || n < o.best) o.best = n; }
+  return o;
+}
+
 /* ---------- backups ---------- */
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 /* a backup file, as text: the object when it is a backup of the app (any version from 1.0, aramit-shabbat-v1), else null */
@@ -101,4 +144,4 @@ function cleanBackup(d) {
     settings: Object.assign({ order: 'freq', newPerDay: 10, size: 'm' }, obj(d.settings)), schemaVersion: d.schemaVersion || 1, ev: isObj(d.ev) ? d.ev : {} };
 }
 
-export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, readBackup, seedStudyDays };
+export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, readBackup, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf };

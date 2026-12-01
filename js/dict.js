@@ -1,7 +1,7 @@
 /* פשיטא: the dictionary tab: search, entries, favourites, own definitions */
 import './learn.js';   /* first: keeps the modules running in order */
 import { norm, stripPrefix } from './rules.js';
-import { $, markEv, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, studyOk } from './state.js';
+import { $, markEv, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, track, studyOk } from './state.js';
 import { makeQ } from './quiz.js';
 import { R, nav } from './main.js';
 
@@ -118,8 +118,22 @@ function bindItems() {
 }
 function bindSearch() {
   const qi = $('dq');
-  let tm = null;
-  qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { dict.q = qi.value; dict.limit = DICT_STEP; dict.open = null; cdict.open = null; refill(); }, 90); };
+  let tm = null, tq = null;
+  qi.oninput = () => {
+    clearTimeout(tm); tm = setTimeout(() => { dict.q = qi.value; dict.limit = DICT_STEP; dict.open = null; cdict.open = null; refill(); }, 90);
+    clearTimeout(tq); tq = setTimeout(trackSearch, 800);
+  };
+}
+/* dict_search (1.15): once the typing stops for 800 ms, for two letters or more. The word itself goes only when it is Hebrew
+   letters alone and short (a search in the dictionary), never digits, Latin letters or an address, so nothing identifies anyone */
+let lastSearch = '';
+function trackSearch() {
+  const q = String(dict.q || '').trim();
+  if (q.length < 2 || q === lastSearch) return;
+  lastSearch = q;
+  const p = { q_len: q.length, kind: dictKind, results: dictKind === 'words' ? dictRowsNow.length : -1 };
+  if (/^[א-ת֑-ׇ"' ]{2,20}$/.test(q)) p.search_term = q;
+  track('dict_search', p);
 }
 /* the delete key draws its own mark: the ⌫ character is missing from some phone fonts (24.11.2026) */
 const DEL_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12.5 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';

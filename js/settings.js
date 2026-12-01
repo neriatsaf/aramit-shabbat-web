@@ -7,7 +7,7 @@ import { cleanBackup, readBackup } from './core.js';
 import { restoreTq, startDaily } from './quiz.js';
 import { BK, XKEY, keyLetter, openArchWD, openArchXW, openArchive, restoreXw, xwEdition, xwStale } from './xw.js';
 import { WKEY, streakInfo, wdDel, wdEnter, wdType } from './wordle.js';
-import { IN_APP, IOS, IOS_OTHER, R, drawn, nav, render } from './main.js';
+import { IN_APP, IOS, IOS_OTHER, R, canInstall, drawn, nav, promptInstall, render } from './main.js';
 
 document.addEventListener('keydown', ev => {
   if (!(R.tab === 'games' && R.sub === 'wordle' && ST.wd) || sheetOpen || ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -223,8 +223,8 @@ function downloadIcs(h, m) {
    Only in Safari on an iPhone or iPad, outside the home screen app, after the first opening, once on each device. It
    points to the share button of Safari: on the bottom bar of an iPhone, at the top of an iPad */
 const IOS_HINT_KEY = 'aramit-ios-hint';
-function iosHint() {
-  const forced = /[?&]ioshint\b/.test(location.search);
+function iosHint(force) {
+  const forced = force === true || /[?&]ioshint\b/.test(location.search);
   if (!forced && (/[?&]test\b/.test(location.search) || NATIVE || STANDALONE || !IOS || IN_APP || IOS_OTHER || !S.onboarded)) return;
   try { if (localStorage.getItem(IOS_HINT_KEY) && !forced) return; localStorage.setItem(IOS_HINT_KEY, String(Date.now())); } catch (e) { return; }
   const pad = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -326,6 +326,8 @@ function openSettings(confirmReset) {
   openSheet('<div class="row between shead"><h2>הגדרות</h2><button class="link" id="s-close">סגירה</button></div>' +
     /* the cloud backup first: further down the list it was missed (owner, 29.11.2026) */
     (SYNC && SYNC.configured() ? '<div class="field" id="s-sync">' + syncHtml() + '</div>' : '') +
+    /* the browser offers to install (Chrome on Android and on the computer): a direct button, 1.15 */
+    (canInstall() ? '<div class="field"><button class="btn wide" id="s-install">התקנה למסך הבית</button><p class="small muted">פשיטא תיפתח במסך מלא ותעבוד גם בלי רשת.</p></div>' : '') +
     '<div class="field"><span class="label">ערכים חדשים ביום</span><div class="seg" id="s-npd">' + [5, 10, 20, 30, 50].map(n => '<button data-v="' + n + '" aria-pressed="' + (S.settings.newPerDay === n) + '">' + n + '</button>').join('') + '</div></div>' +
     '<div class="field"><span class="label">אופן התרגול בלימוד</span><div class="seg" id="s-smode">' + [['mix', 'משולב'], ['flip', 'כרטיסיות'], ['mcq', 'אמריקאי']].map(o => '<button data-v="' + o[0] + '" aria-pressed="' + (studyMode() === o[0]) + '">' + o[1] + '</button>').join('') + '</div>' +
     '<p class="small muted">' + { mix: 'מילים בתחילת הדרך נשאלות עם ארבע תשובות, ומילים שכבר יציבות אצלך שלושה ימים ומעלה בכרטיס שהופכים. בכל סבב קודם הכרטיסים ואחר כך השאלות והמילים החדשות.', flip: 'כל החזרות בכרטיס שהופכים: נזכרים בעצמך ואומרים אם ידעת.', mcq: 'כל החזרות בשאלות עם ארבע תשובות. מילה נעשית ידועה לפי מידת היציבות שלה בזיכרון.' }[studyMode()] + '</p></div>' +
@@ -372,6 +374,7 @@ function openSettings(confirmReset) {
     syncReminder(true).then(ok => { if (ok) toast('התזכורת נקבעה לשעה ' + two(S.settings.remind.h) + ':' + two(S.settings.remind.m)); });
   };
   $('s-daily').onclick = () => { closeSheet(); startDaily(); };
+  if ($('s-install')) $('s-install').onclick = () => { closeSheet(); promptInstall('settings'); };
   $('s-export').onclick = () => { exportBackup(); };
   if ($('s-share')) $('s-share').onclick = () => { shareBackup(); };
   $('s-ics').onclick = () => { const mt = /^(\d{1,2}):(\d{2})/.exec($('s-ics-time').value || ''); if (!mt) { toast('בחרו שעה'); return; } downloadIcs(Math.min(23, +mt[1]), Math.min(59, +mt[2])); };
