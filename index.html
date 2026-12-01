@@ -35,8 +35,10 @@ if (location.hostname === 'pshita.tsafrir.com' && !/[?&]test\b/.test(location.se
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); };
   window.gtag('js', new Date()); window.gtag('config', 'G-NBG3N3QDR1');
-  (function () { var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-NBG3N3QDR1'; s.onerror = function () { /* blocked or offline */ }; document.head.appendChild(s); })();
+  /* the script itself only after the page has loaded, so it does not compete with the first screen; the events until then wait in dataLayer */
+  window.addEventListener('load', function () { var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-NBG3N3QDR1'; s.onerror = function () { /* blocked or offline */ }; document.head.appendChild(s); });
 }</script>
+<link rel="preload" href="fonts/assistant-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/favicon-48.png">
@@ -69,13 +71,12 @@ if (location.hostname === 'pshita.tsafrir.com' && !/[?&]test\b/.test(location.se
 </div></nav>
 <div id="sheet-host"></div>
 <div class="toast" id="toast" hidden></div>
-<script src="data.js"></script>
-<script src="concepts.js"></script>
-<script src="wdclues.js"></script>
-<!-- occ.js, bank.js, xwclues.js, content.js and examples.js load from js/state.js when a screen needs them (see LAZY there) -->
-<script src="daily-boards.js"></script>
-<script src="fsrs.js"></script>
-<script src="sync.js"></script>
+<!-- deferred: they run in this order after the page is parsed, before js/main.js, without holding up the first paint.
+     occ.js, bank.js, xwclues.js, daily-boards.js, wdclues.js, content.js and examples.js load from js/state.js (see LAZY there) -->
+<script defer src="data.js"></script>
+<script defer src="concepts.js"></script>
+<script defer src="fsrs.js"></script>
+<script defer src="sync.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

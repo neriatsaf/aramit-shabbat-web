@@ -252,8 +252,11 @@ if (!S.onboarded && D.concat(CN).some(isKnown)) { S.onboarded = true; save(); }
 if (LOC_CHAL) openLocChallenge(LOC_CHAL);
 else if (!S.onboarded) openWelcome(0);
 else if (/"open":true/.test((() => { try { return localStorage.getItem(XKEY) || ''; } catch (e) { return ''; } })())) need(XWN).then(() => { const sv = xwLoad(); if (sv && sv.open && !R.sub && !sheetOpen) { ST.xg = sv; nav('xw', 'board'); } });
-/* the files of the main screens, right after the first one is drawn; the screen shown is drawn again with them */
-setTimeout(() => need(['occ'].concat(XWN)).then(() => { if (!R.sub && !sheetOpen && !(drawn[R.tab] && drawn[R.tab].ver === ver)) render(false); }, () => { /* offline before the first visit ended */ }), 0);
+/* the files of the main screens, once the first one is drawn and the browser is idle (at most 2.5 seconds), so the first
+   screen answers taps at once; the screen shown is drawn again with them. A tap on the crossword, the Wordle or a game before
+   that loads what it needs right away (lazyWait, paint) */
+const bgLoad = () => need(['occ'].concat(XWN)).then(() => { if (!R.sub && !sheetOpen && !(drawn[R.tab] && drawn[R.tab].ver === ver)) render(false); }, () => { /* offline before the first visit ended */ });
+if ('requestIdleCallback' in window) requestIdleCallback(bgLoad, { timeout: 2500 }); else setTimeout(bgLoad, 2500);
 idbCheck(lsEmpty); askPersist();
 if (SYNC) {
   if (/[?&]test\b/.test(location.search) && /[?&]syncfake\b/.test(location.search)) SYNC._test.fake();

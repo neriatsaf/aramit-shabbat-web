@@ -55,7 +55,8 @@ function wdFor(day, arch) {
 }
 function wdSave() { if (ST.wd && ST.wd.arch) return; try { localStorage.setItem(WKEY, JSON.stringify({ day: ST.wd.day, ans: ST.wd.ans, rows: ST.wd.rows, hint: ST.wd.hint, done: ST.wd.done, won: ST.wd.won })); } catch (x) { /* storage blocked */ } }
 /* the hint of the day: the meaning of the word without the word or its root (wdclues.js); the chapter only for a word with none */
-const WDC = window.WD_CLUES || {};
+let WDC = {};
+function wdcInit() { WDC = window.WD_CLUES || {}; }
 function wdClue(e) { return WDC[xwSrc(e) + ':' + e.w] || wdChapter(e); }
 /* the Wordle keyboard has no final letters: every letter is typed plain and the last tile shows its final form */
 const WKEYS = XKEYS.map(r => r.replace(/[ךםןףץ]/g, ''));
@@ -249,4 +250,4 @@ function shieldNotice() {
   if (msgs.length) { S.settings.shieldSeen = seen; save(); toast(msgs.join('. ')); }
 }
 
-export { WDC, WKEY, backupDue, backupNote, renderWordle, shieldMeterHtml, shieldNotice, startWordle, streakInfo, streakLineHtml, streakOf, wdDel, wdDict, wdEnter, wdFor, wdScore, wdShareText, wdToday, wdType, wdValid };
+export { WDC, wdcInit, WKEY, backupDue, backupNote, renderWordle, shieldMeterHtml, shieldNotice, startWordle, streakInfo, streakLineHtml, streakOf, wdDel, wdDict, wdEnter, wdFor, wdScore, wdShareText, wdToday, wdType, wdValid };

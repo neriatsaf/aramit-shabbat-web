@@ -4,7 +4,8 @@ import { norm, stripPrefix } from './rules.js';
 import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, dayNum, dayRunsAt, fsrsState, gradeProg, seedStudyDays } from './core.js';
 import { keepNext, studyMode } from './learn.js';
 import { ctInit, quizItems } from './quiz.js';
-import { bankInit, xwInit, xwOv } from './xw.js';
+import { bankInit, dailyInit, xwInit, xwOv } from './xw.js';
+import { wdcInit } from './wordle.js';
 import { closeSheet, mirrorSoon, now, openSheet } from './settings.js';
 import { R } from './main.js';
 
@@ -12,7 +13,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '1.15.1';
+const VERSION = '1.15.2';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -673,21 +674,21 @@ function loadScript(src) {
   }));
 }
 /* ---------- data files loaded after the first screen (1.7) ----------
-   index.html loads only what the first screen needs (the dictionary, the concepts, the daily boards, the Wordle hints).
+   index.html loads only what the first screen needs (the dictionary and the concepts, deferred so the page paints first).
    The rest is fetched on demand, from the offline cache once the site was visited:
-   occ.js (where each entry appears) and bank.js with xwclues.js (the crossword) start right after the first screen is
-   drawn; content.js (the content quiz) and examples.js (the context sentences) wait until a screen asks for them.
+   occ.js (where each entry appears) and the files of the crossword and the Wordle (bank.js, xwclues.js, daily-boards.js,
+   wdclues.js; 1.15.2) start once the first screen is drawn and the browser is idle; a tap on them before that loads them at once; content.js (the content quiz) and examples.js (the context sentences) wait until a screen asks for them.
    A screen that needs a file not yet in shows "טוען..." and draws itself when it arrives. need() can be called from
    anywhere: one promise per file, and the file's own set-up runs once */
-const LAZY = { occ: ['occ.js', occInit], bank: ['bank.js', bankInit], xwclues: ['xwclues.js', null], content: ['content.js', ctInit], examples: ['examples.js', null] };
-const LAZY_IN = new Set(), XWN = ['bank', 'xwclues'];
+const LAZY = { occ: ['occ.js', occInit], bank: ['bank.js', bankInit], xwclues: ['xwclues.js', null], daily: ['daily-boards.js', dailyInit], wdclues: ['wdclues.js', wdcInit], content: ['content.js', ctInit], examples: ['examples.js', null] };
+const LAZY_IN = new Set(), XWN = ['bank', 'xwclues', 'daily', 'wdclues'];
 /* a file already in the page (an older index.html still in a cache, or a test that put it there) counts as loaded */
-const LAZY_GLOBAL = { occ: 'OCC', bank: 'BANK', xwclues: 'XW_CLUES', content: 'CQ', examples: 'EXAMPLES' };
+const LAZY_GLOBAL = { occ: 'OCC', bank: 'BANK', xwclues: 'XW_CLUES', daily: 'DAILY', wdclues: 'WD_CLUES', content: 'CQ', examples: 'EXAMPLES' };
 function lazyHas(names) { return names.every(n => LAZY_IN.has(n)); }
 function lazyMark(n) {
   if (LAZY_IN.has(n)) return;
   LAZY_IN.add(n); if (LAZY[n][1]) LAZY[n][1]();
-  if (n === 'bank' || n === 'xwclues') { if (lazyHas(XWN)) xwInit(); }
+  if (XWN.includes(n) && lazyHas(XWN)) xwInit();
   ver++;   /* every panel drawn before is redrawn when next shown */
 }
 function need(names) {

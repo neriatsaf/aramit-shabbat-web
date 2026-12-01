@@ -25,7 +25,9 @@ function renderGameReview() {
    Letters are kept without final forms, so a final letter typed in the middle of a crossing word still counts */
 ST.xg = null;
 /* a crossword entry may be a dictionary word or phrase, a concept, or one of the terms added for the daily board */
-const XE = ((window.DAILY && window.DAILY.extra) || []).map((x, i) => ({ xe: true, w: x[0], s: x[1], m0: x[2], i }));
+/* daily-boards.js loads after the first screen (see LAZY in state.js); until then there are no added terms and no daily board */
+let XE = [];
+function dailyInit() { XE = ((window.DAILY && window.DAILY.extra) || []).map((x, i) => ({ xe: true, w: x[0], s: x[1], m0: x[2], i })); ST.WDICT = null; }
 /* the crossword bank (bank.js): terms of the Torah world for the crosswords only, handled like the added terms:
    a short definition for the cell, a full explanation for the summary, and no place in the dictionary, the learning or the Wordle */
 /* bank.js and xwclues.js load after the first screen (see LAZY below); the crossword and the Wordle wait for them */
@@ -70,7 +72,9 @@ function xwFromRefs(R, C, refs) {
    Wordle word of the file. The days before it keep the count of the file (DAILY.epoch), so the boards already played stay
    as they were. The file of the boards itself does not change */
 const LAUNCH = '2026-11-24';
-function xwEpoch(day) { const ep = (window.DAILY && window.DAILY.epoch) || day; return day >= LAUNCH ? LAUNCH : ep; }
+/* the epoch of the file (DAILY.epoch), also before daily-boards.js is in, so an edition number never changes when it arrives */
+const EPOCH = '2026-11-17';
+function xwEpoch(day) { const ep = (window.DAILY && window.DAILY.epoch) || EPOCH; return day >= LAUNCH ? LAUNCH : ep; }
 function xwEdition(day) {
   const ep = xwEpoch(day), ms = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
   return Math.max(1, Math.round((ms(day) - ms(ep)) / 86400000) + 1);
@@ -349,7 +353,7 @@ function startXW() {
 function lazyFor(tab, sub) {
   const narrow = SC.by === 'perek' || SC.by === 'daf';
   if (tab === 'xw') return XWN;
-  if (tab === 'games') return sub === 'wordle' ? ['bank'] : sub && sub.indexOf('loc') !== 0 && narrow ? ['occ'] : [];
+  if (tab === 'games') return sub === 'wordle' ? XWN : sub && sub.indexOf('loc') !== 0 && narrow ? ['occ'] : [];
   if (tab === 'quiz') return (quizCfg.mode === 'content' ? ['content'] : []).concat(narrow ? ['occ'] : []);
   if (tab === 'dict') return ['occ'];
   if (tab === 'learn' && sub) return narrow ? ['occ'] : [];
@@ -1009,4 +1013,4 @@ document.addEventListener('keydown', ev => {
   else if (k === ' ') { ev.preventDefault(); const ws = ST.xg.cw[ST.xg.cur]; if (ws && ws.length > 1) { ST.xg.act = ws.find(i => i !== ST.xg.act); ST.xg._tp = null; xwPatch(); xwSaveSoon(); } }
 });
 
-export { BK, XE, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
+export { BK, XE, dailyInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
