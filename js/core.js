@@ -79,6 +79,15 @@ function chapterDafs(PEREKS, k, top, last) {
   if (k + 1 >= PEREKS.length) return [d0, last];
   return [d0, dn(PEREKS[k + 1][1]) - (top.has(k + 1) ? 1 : 0)];
 }
+/* "עד דף X" in "איפה בגמרא?" is offered only once the learner's page range reaches at least the start of chapter 2 */
+function locMineDaf(sc, perek1Amud) {
+  const minDaf = Math.floor(perek1Amud / 2) + 2;
+  return sc && sc.by === 'daf' && Number.isInteger(sc.d1) && sc.d1 >= minDaf ? sc.d1 : null;
+}
+function locPerekPassages(passages, pereks) {
+  const set = new Set(pereks || []);
+  return (passages || []).filter(p => set.has(p.pk - 1));
+}
 
 /* ---------- the Wordle of the day: score and statistics ---------- */
 /* the colours of one guess against the answer, letter by letter: g in place, y elsewhere in the word, x not in it (a letter
@@ -144,4 +153,4 @@ function cleanBackup(d) {
     settings: Object.assign({ order: 'freq', newPerDay: 10, size: 'm' }, obj(d.settings)), schemaVersion: d.schemaVersion || 1, ev: isObj(d.ev) ? d.ev : {} };
 }
 
-export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, readBackup, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf };
+export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, locMineDaf, locPerekPassages, readBackup, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf };

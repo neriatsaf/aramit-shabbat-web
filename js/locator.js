@@ -6,7 +6,7 @@ import { renderGames } from './games.js';
 import { copyText, shareLines } from './xw.js';
 import { R, calm, goBack, nav } from './main.js';
 
-import { LOC_MAX, LOC_N, LOC_NEAR, chapterDafs, chapterPts, dafPts } from './core.js';
+import { LOC_MAX, LOC_N, LOC_NEAR, chapterDafs, chapterPts, dafPts, locMineDaf, locPerekPassages } from './core.js';
 
 /* ---------- "איפה בגמרא?": which chapter and which page a short passage of the tractate comes from ----------
    Ten passages a round, up to 100 points each (core.js: dafPts, chapterPts). Stage 1 picks the chapter out of all 24: a wrong
@@ -40,47 +40,70 @@ function openLoc() {
 function locBest() { return S.best.locN; }
 /* the scoring as a short table: a number never sits beside a full stop, so nothing wraps the wrong way round in RTL */
 const LOC_RULES = [['דף מדויק', 100], ['דף אחד ממנו', 85], ['שני דפים ממנו', 70], ['שלושה דפים ממנו', 55], ['דף רחוק יותר בפרק', 40], ['פרק סמוך', 20]];
-/* the range of a round (1.13): the whole tractate, or up to the page chosen in "מה מתרגלים" (SC.d1 when the range is by page).
-   A round is always ten passages, so the score, the best and a friend's link stay as they were; when the range holds fewer
-   than ten, the rest come from the nearest pages after it, and the screen says so */
-function locMine() { return SC.by === 'daf' && Number.isInteger(SC.d1) ? SC.d1 : null; }
-function locRange() { return S.settings.locRange === 'mine' && locMine() ? 'mine' : 'all'; }
+/* the range of a round: the whole tractate, chosen chapters, or up to the page chosen in "מה מתרגלים" (only once the page range
+   reaches at least chapter 2). Full rounds of 10 passages update the overall best S.best.locN and allow friend challenges */
+function locMine() { return locMineDaf(SC, PEREKS[1][1]); }
+function locPereks() {
+  const a = S.settings.locPereks;
+  return (Array.isArray(a) ? a : []).filter((k, i, l) => Number.isInteger(k) && k >= 0 && k < PEREKS.length && l.indexOf(k) === i).sort((x, y) => x - y);
+}
+function locRange() {
+  if (S.settings.locRange === 'mine' && locMine()) return 'mine';
+  if (S.settings.locRange === 'perek') return 'perek';
+  return 'all';
+}
 function locInRange(p, d1) { return parseInt(p.s, 10) <= d1; }
 function locRangeNote() {
   const d1 = locMine();
-  if (!d1) return '<p class="small muted lrnote">כדי לשחק עד הדף שלך, בחרו דף ב"מה מתרגלים" במסך הלימוד.</p>';
-  if (locRange() !== 'mine') return '';
+  if (!d1 || locRange() !== 'mine') return '';
   const n = window.PASSAGES.filter(p => locInRange(p, d1)).length;
   return '<p class="small lrnote">' + (n >= LOC_N ? 'עד דף ' + esc(gem(d1)) + ' יש ' + n + ' קטעים, והסבב יהיה מתוכם.'
     : 'עד דף ' + esc(gem(d1)) + ' יש ' + (n ? n + ' קטעים' : 'עדיין אין קטעים') + '. ' + (LOC_N - n) + ' הקטעים הנוספים יבואו מהדפים הקרובים שאחריו.') + '</p>';
 }
 function renderLocIntro() {
   const P = window.PASSAGES; if (!P) { renderGames(); return; }
-  const bn = locBest(), d1 = locMine(), rg = locRange();
+  const bn = locBest(), d1 = locMine(), rg = locRange(), pks = locPereks();
+  const inP = rg === 'perek' ? locPerekPassages(P, pks) : null;
+  const roundN = rg === 'perek' && inP.length > 0 && inP.length < LOC_N ? inP.length : LOC_N;
+  const pkBox = rg === 'perek' ? '<div class="locpks" id="lm-pks">' +
+    PEREKS.map((pk, k) => '<button class="lpkc" data-pk="' + k + '" aria-pressed="' + (pks.indexOf(k) >= 0) + '"><i>' + ordPk(k) + '</i>' + esc(pk[0]) + '</button>').join('') + '</div>' +
+    '<p class="small muted locpksum">' + (pks.length === 0 ? 'בחרו לפחות פרק אחד' : (pks.length === 1 ? 'נבחר פרק אחד' : 'נבחרו ' + pks.length + ' פרקים') + ' · ' + inP.length + ' קטעים') + '</p>' : '';
   ST.view.innerHTML = '<div class="row between"><h2>איפה בגמרא?</h2><button class="link" id="lm-back">חזרה למשחקים</button></div>' +
     '<p class="muted small" style="margin:0">קטע קצר ממסכת שבת: משנה, ברייתא מוכרת או מימרא ידועה מהדף. מזהים קודם את הפרק, ואחר כך את הדף.</p>' +
-    '<section class="locintro"><div class="lihead"><b>עשרה קטעים</b><span>עד 100 נקודות לכל קטע</span></div>' +
-    '<div class="seg grid2" id="lm-range" role="group" aria-label="טווח הקטעים"><button data-r="all" aria-pressed="' + (rg === 'all') + '">כל המסכת</button>' +
-      '<button data-r="mine" aria-pressed="' + (rg === 'mine') + '"' + (d1 ? '' : ' disabled') + '>' + (d1 ? 'עד דף ' + esc(gem(d1)) : 'עד הדף שלי') + '</button></div>' +
-    locRangeNote() +
-    '<ul class="locrules">' + LOC_RULES.map(r => '<li><span>' + r[0] + '</span><b>' + r[1] + '</b></li>').join('') + '<li class="zero"><span>פרק אחר</span><b>0</b></li></ul>' +
+    '<section class="locintro"><div class="lihead"><b>' + (roundN === LOC_N ? 'עשרה קטעים' : roundN + ' קטעים') + '</b><span>עד 100 נקודות לכל קטע</span></div>' +
+    '<div class="seg ' + (d1 ? 'grid3' : 'grid2') + '" id="lm-range" role="group" aria-label="טווח הקטעים">' +
+      '<button data-r="all" aria-pressed="' + (rg === 'all') + '">כל המסכת</button>' +
+      '<button data-r="perek" aria-pressed="' + (rg === 'perek') + '">פרקים מסוימים</button>' +
+      (d1 ? '<button data-r="mine" aria-pressed="' + (rg === 'mine') + '">עד דף ' + esc(gem(d1)) + '</button>' : '') + '</div>' +
+    pkBox + locRangeNote() +
     (Number.isInteger(bn) ? '<p class="locbest">השיא שלך: <b>' + locNum(bn) + '/1,000</b></p>' : '') +
-    '<button class="btn wide" id="lm-go">התחלה</button></section>';
+    '<button class="btn wide" id="lm-go"' + (rg === 'perek' && (!pks.length || !inP.length) ? ' disabled' : '') + '>התחלה</button>' +
+    '<details class="locrules-box"><summary>איך מחשבים ניקוד?</summary>' +
+    '<ul class="locrules">' + LOC_RULES.map(r => '<li><span>' + r[0] + '</span><b>' + r[1] + '</b></li>').join('') + '<li class="zero"><span>פרק אחר</span><b>0</b></li></ul></details></section>';
   $('lm-back').onclick = goBack;
   $('lm-go').onclick = () => startLoc();
-  ST.view.querySelectorAll('#lm-range button').forEach(b => { b.onclick = () => { if (b.disabled) return; S.settings.locRange = b.dataset.r; save(); renderLocIntro(); }; });
+  ST.view.querySelectorAll('#lm-range button').forEach(b => { b.onclick = () => { S.settings.locRange = b.dataset.r; save(); renderLocIntro(); }; });
+  ST.view.querySelectorAll('#lm-pks button').forEach(b => { b.onclick = () => {
+    const k = +b.dataset.pk, cur = locPereks(), at = cur.indexOf(k);
+    if (at >= 0) cur.splice(at, 1); else { cur.push(k); cur.sort((x, y) => x - y); }
+    S.settings.locPereks = cur; save(); renderLocIntro();
+  }; });
 }
 /* ten passages from as many different chapters as possible, leaving out the passages of the last rounds */
 function pickLoc() {
-  const every = window.PASSAGES.map((p, i) => Object.assign({ i }, p)), d1 = locRange() === 'mine' ? locMine() : null;
-  if (d1) {
-    const inR = every.filter(p => locInRange(p, d1));
+  const every = window.PASSAGES.map((p, i) => Object.assign({ i }, p)), rg = locRange();
+  if (rg === 'mine') {
+    const d1 = locMine(), inR = every.filter(p => locInRange(p, d1));
     /* fewer than ten up to the page: all of them, and the nearest pages after it (the same page in turn, at random) */
     if (inR.length < LOC_N) {
       const after = shuffle(every.filter(p => !locInRange(p, d1))).sort((x, y) => parseInt(x.s, 10) - parseInt(y.s, 10));
       return shuffle(inR.concat(after.slice(0, LOC_N - inR.length)));
     }
     return pickFrom(inR, 'mine');
+  }
+  if (rg === 'perek') {
+    const inP = locPerekPassages(every, locPereks());
+    return inP.length >= LOC_N ? pickFrom(inP, 'perek') : shuffle(inP);
   }
   return pickFrom(every, 'loc');
 }
@@ -146,7 +169,10 @@ function startLoc(ch) {
     S.settings.locRecent.loc = rec.concat(ch.qs.map(p => p.i)).slice(-Math.max(LOC_N, window.PASSAGES.length - LOC_N)); save();
   }
   const range = ch && ch.qs ? 'all' : locRange();
-  ST.game = { type: 'loc', qs: ch && ch.qs ? ch.qs : pickLoc(), pos: 0, pts: [], stage: 'pk', pk: null, daf: null, rival: ch && ch.rival || null, range };
+  const qs = ch && ch.qs ? ch.qs : pickLoc();
+  if (!qs.length) { toast('בחרו לפחות פרק אחד'); return; }
+  const singlePk = !(ch && ch.qs) && range === 'perek' && locPereks().length === 1;
+  ST.game = { type: 'loc', qs, pos: 0, pts: [], stage: singlePk ? 'daf' : 'pk', pk: singlePk ? qs[0].pk - 1 : null, daf: null, rival: ch && ch.rival || null, range, singlePk };
   track('locator_start', { range });
   nav('games', 'loc', R.sub === 'locover' || R.sub === 'loc');
 }
@@ -154,10 +180,11 @@ function locWhere(p) { return 'פרק ' + ordPk(p.pk - 1) + ', ' + PEREKS[p.pk -
 function renderLoc() {
   const g = ST.game, q = g.qs[g.pos];
   if (!q) { finishLoc(); return; }
+  const n = g.qs.length, maxScore = n * 100;
   const total = g.pts.reduce((a, b) => a + b, 0), done = g.stage === 'done';
-  let h = '<div class="row between"><span class="small muted">קטע ' + (g.pos + 1) + ' מתוך ' + LOC_N + '</span>' +
-    '<span class="locscore"><b>' + locNum(total) + '</b>/1,000</span></div>' +
-    '<ol class="locbar">' + g.qs.map((x, i) => '<li class="' + (i < g.pts.length ? 'c-' + locColor(g.pts[i]) : i === g.pos ? 'cur' : '') + '">' + (i + 1) + '</li>').join('') + '</ol>' +
+  let h = '<div class="row between"><span class="small muted">קטע ' + (g.pos + 1) + ' מתוך ' + n + '</span>' +
+    '<span class="locscore"><b>' + locNum(total) + '</b>/' + locNum(maxScore) + '</span></div>' +
+    '<ol class="locbar" style="grid-template-columns:repeat(' + n + ',1fr)">' + g.qs.map((x, i) => '<li class="' + (i < g.pts.length ? 'c-' + locColor(g.pts[i]) : i === g.pos ? 'cur' : '') + '">' + (i + 1) + '</li>').join('') + '</ol>' +
     (g.rival ? '<p class="locchal">אתגר מחבר: הוא השיג <b>' + locNum(g.rival.s) + '/1,000</b> על אותם קטעים</p>' : '') +
     '<section class="loccard"><p class="psg">' + esc(q.t) + '</p></section>';
   const k = q.pk - 1;
@@ -180,7 +207,7 @@ function renderLoc() {
     h += '<div class="locres"><div class="locpts c-' + locColor(p) + '">+' + p + '</div><div><b>' + esc(locWhere(q)) + '</b>' +
       (q.c ? '<p>' + esc(q.c) + '</p>' : '') +
       '<a class="sflink" href="https://www.sefaria.org/Shabbat.' + esc(q.s) + '" target="_blank" rel="noopener">לפתיחה בספריא ↗</a></div></div>' +
-      '<button class="btn wide" id="lc-next">' + (g.pos + 1 < LOC_N ? 'הבא' : 'לתוצאות') + '</button>';
+      '<button class="btn wide" id="lc-next">' + (g.pos + 1 < n ? 'הבא' : 'לתוצאות') + '</button>';
   }
   h += '<button class="link" id="quit">סיום</button>';
   ST.view.innerHTML = h;
@@ -194,7 +221,7 @@ function renderLoc() {
     if (g.stage !== 'daf') return; const d = +b.dataset.d; g.daf = d;
     g.pts.push(dafPts(Math.abs(d - parseInt(q.s, 10)))); g.stage = 'done'; renderLoc(); locScroll('.locres');
   }; });
-  const nx = $('lc-next'); if (nx) nx.onclick = () => { g.pos++; g.stage = 'pk'; g.pk = null; g.daf = null; renderLoc(); ST.view.scrollTop = 0; };
+  const nx = $('lc-next'); if (nx) nx.onclick = () => { g.pos++; g.stage = g.singlePk ? 'daf' : 'pk'; g.pk = g.singlePk && g.qs[g.pos] ? g.qs[g.pos].pk - 1 : null; g.daf = null; renderLoc(); ST.view.scrollTop = 0; };
 }
 /* brings a part of the round into sight inside the panel: the heading before it and all of it when they fit (as much of the
    passage above stays in sight as can), otherwise from its heading down. The panel is scrolled by itself, never the rail */
@@ -210,20 +237,20 @@ function locScroll(sel) {
 }
 function finishLoc() {
   const g = ST.game; if (g.over) { nav('games', 'locover', true); return; }
-  const score = g.pts.reduce((a, b) => a + b, 0), prev = locBest();
-  const best = !Number.isInteger(prev) || score > prev;
+  const score = g.pts.reduce((a, b) => a + b, 0), prev = locBest(), full = g.qs.length === LOC_N;
+  const best = full && (!Number.isInteger(prev) || score > prev);
   if (best) { S.best.locN = score; save(); }
   g.over = { score, best };
   track('locator_complete', { score, new_best: best ? 1 : 0 });
   nav('games', 'locover', true);
 }
 function locShareText() {
-  const g = ST.game, o = g.over;
+  const g = ST.game, o = g.over, maxScore = g.qs.length * 100;
   return shareLines(['פשיטא: איפה בגמרא?',
-    g.pts.map(p => ({ g: '🟩', y: '🟨', r: '🟥' })[locColor(p)]).join(''), '🎯 ' + locNum(o.score) + '/1,000']);
+    g.pts.map(p => ({ g: '🟩', y: '🟨', r: '🟥' })[locColor(p)]).join(''), '🎯 ' + locNum(o.score) + '/' + locNum(maxScore)]);
 }
 function renderLocOver() {
-  const g = ST.game, o = g.over, rv = g.rival;
+  const g = ST.game, o = g.over, rv = g.rival, n = g.qs.length, maxScore = n * 100, full = n === LOC_N;
   let vs = '';
   if (rv) {
     const d = o.score - rv.s;
@@ -231,18 +258,20 @@ function renderLocOver() {
       '<p class="locverdict ' + (d > 0 ? 'win' : d < 0 ? 'lose' : 'tie') + '">' + (d > 0 ? 'ניצחת את החבר ב-' + locNum(d) + ' נקודות' : d < 0 ? 'החבר ניצח ב-' + locNum(-d) + ' נקודות' : 'תיקו') + '</p>';
   }
   ST.view.innerHTML = '<div class="result"><span class="tag">' + (rv ? 'איפה בגמרא? אתגר מחבר' : 'איפה בגמרא?') + '</span>' +
-    '<div class="big">' + locNum(o.score) + '<small>/1,000</small></div>' +
-    '<div class="progress locmeter"><i style="width:' + (o.score / LOC_MAX * 100) + '%"></i></div>' +
-    '<ol class="locbar">' + g.pts.map((p, i) => '<li class="c-' + locColor(p) + '">' + (i + 1) + '</li>').join('') + '</ol>' +
-    vs + (o.best ? '<p style="color:var(--gold);font-weight:700">שיא אישי חדש</p>' : '<p class="muted small">השיא שלך: ' + locNum(locBest()) + '/1,000</p>') +
-    '<button class="btn wide" id="again">משחק נוסף</button><button class="btn line wide" id="lo-chal">' + (rv ? 'אתגר חבר נוסף על אותן 10 שאלות' : 'אתגר חבר על אותן 10 שאלות') + '</button>' +
+    '<div class="big">' + locNum(o.score) + '<small>/' + locNum(maxScore) + '</small></div>' +
+    '<div class="progress locmeter"><i style="width:' + (maxScore ? o.score / maxScore * 100 : 0) + '%"></i></div>' +
+    '<ol class="locbar" style="grid-template-columns:repeat(' + g.pts.length + ',1fr)">' + g.pts.map((p, i) => '<li class="c-' + locColor(p) + '">' + (i + 1) + '</li>').join('') + '</ol>' +
+    vs + (o.best ? '<p style="color:var(--gold);font-weight:700">שיא אישי חדש</p>' : (full && Number.isInteger(locBest()) ? '<p class="muted small">השיא שלך: ' + locNum(locBest()) + '/1,000</p>' : '')) +
+    '<button class="btn wide" id="again">משחק נוסף</button>' +
+    (full ? '<button class="btn line wide" id="lo-chal">' + (rv ? 'אתגר חבר נוסף על אותן 10 שאלות' : 'אתגר חבר על אותן 10 שאלות') + '</button>' : '') +
     '<button class="btn line wide" id="lo-share">שיתוף תוצאה</button>' +
     '<ul class="loclist">' + g.qs.map((q, i) => '<li><span class="c-' + locColor(g.pts[i]) + '">' + g.pts[i] + '</span><div><b>' + esc(locWhere(q)) + '</b><small>' + esc(q.t) + '</small>' +
       (rv && rv.r ? '<em class="locrv">החבר: ' + rv.r[i] + '</em>' : '') + '</div></li>').join('') + '</ul>' +
     '<button class="link" id="back">חזרה למשחקים</button></div>';
   $('again').onclick = () => startLoc();
   $('back').onclick = goBack;
-  $('lo-chal').onclick = () => {
+  const chBtn = $('lo-chal');
+  if (chBtn) chBtn.onclick = () => {
     const link = locLink(g), t = '\u200fפשיטא: איפה בגמרא?\n\u200fהשגתי ' + locNum(o.score) + ' מתוך 1,000. תצליח יותר על אותם 10 קטעים?\n' + link;
     track('locator_challenge_share', { score: o.score });
     try { const w = window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); if (!w) copyText(t); } catch (e) { copyText(t); }

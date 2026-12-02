@@ -56,7 +56,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #rail-wrap{flex:1;min-height:0;overflow:hidden;position:relative}
 #rail{display:flex;width:500%;height:100%;will-change:transform;transform:translate3d(-80%,0,0)}
 /* a screen ends where the tab bar starts, so nothing scrolls behind the bar (24.11.2026); the board screens (.tight) keep the full height and fit themselves */
-.panel{width:20%;height:calc(100% - var(--tabs-h,calc(76px + env(safe-area-inset-bottom,0px))));box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:8px 16px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel{width:20%;height:calc(100% - var(--tabs-h,calc(76px + env(safe-area-inset-bottom,0px))));box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:8px 16px 20px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .panel>*{flex-shrink:0}
 
 .tabs{position:fixed;inset-inline:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);
@@ -209,6 +209,8 @@ h3{font-family:var(--f-word);font-weight:700;font-size:1.05rem;margin:14px 0 0}
 .tile.long{font-size:.82rem;line-height:1.3;padding:7px 6px}
 .link.start{align-self:flex-start;text-align:start}
 .seg.grid2{display:grid;grid-template-columns:1fr 1fr}
+.seg.grid3{display:grid;grid-template-columns:repeat(3,1fr)}
+.seg.grid3 button{font-size:.86rem;padding:8px 4px}
 .qtext{font-size:1.14rem;font-weight:600;line-height:1.5;text-align:start;width:100%;margin:0;overflow-wrap:anywhere}
 .quote{font-family:var(--f-word);font-size:1.08rem;line-height:1.65;margin:0;overflow-wrap:anywhere}
 /* arrow crossword, in plain colours: a light board in light mode, a soft dark one in dark mode */
@@ -537,37 +539,45 @@ h2,h3{font-family:var(--f-ui);font-weight:700}
 #btn-theme{padding:0}
 .panel{padding-top:14px}
 /* the challenges of the day: a dark card with a light frame, one inner card per game */
-.hub{background:var(--hero);color:var(--hero-ink);border-radius:16px;padding:14px;gap:10px;position:relative;box-shadow:0 10px 24px -14px rgba(40,20,8,.6)}
+.hub{background:var(--hero);color:var(--hero-ink);border-radius:16px;padding:12px 14px 14px;gap:10px;position:relative;box-shadow:0 10px 24px -14px rgba(40,20,8,.6)}
 :root:not([data-theme="dark"]) .hub::before{content:"";position:absolute;inset:6px;border:1px solid var(--hero-line);border-radius:11px;pointer-events:none}
-.hubh{font-size:1.05rem;opacity:1;margin:2px 6px 0;position:relative}
+.hub-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;padding:0 2px}
+.hubh{font-size:1rem;opacity:1;margin:0;position:relative}
+.hub-act{display:flex;align-items:center;gap:12px;flex:none}
 .hubg{gap:10px;position:relative}
-.hcard{background:var(--hero-card);color:var(--hero-ink);border:1px solid var(--hero-line);border-radius:12px;padding:12px;gap:4px;min-height:0}
-.hcard b{font-family:var(--f-ui);font-size:1.02rem;font-weight:700}
-.hcard .ht{color:var(--hero-sub);font-size:.84rem;font-weight:600;margin-bottom:8px}
-.hcard .hs{margin-top:auto;background:var(--cta);color:var(--cta-ink);border-radius:999px;padding:3px 14px;font-size:.88rem}
+.hcard{background:var(--hero-card);color:var(--hero-ink);border:1px solid var(--hero-line);border-radius:12px;padding:10px 12px;gap:8px;min-height:0}
+.hcard-top{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+.hcard b{font-family:var(--f-ui);font-size:.96rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hcard .hs{margin-top:0;background:var(--cta);color:var(--cta-ink);border-radius:999px;padding:3px 12px;font-size:.84rem;font-weight:700;line-height:1.35}
 .hcard .hs.ok{background:none;color:#9CC587;padding:3px 0}
-.hcard .hf{color:var(--hero-sub);font-size:.84rem}
-.hico{display:grid;gap:2px;height:26px;align-content:center;margin-bottom:2px}
+.hcard .hf{color:var(--hero-sub);font-size:.82rem}
+.hico{display:grid;gap:2px;height:22px;align-content:center;margin-bottom:0;flex:none}
 .hico i{display:block;border-radius:2px;background:#6D4A2E}
-.hico.xw{grid-template-columns:repeat(3,8px)}
-.hico.xw i{width:8px;height:8px}
-.hico.wd{grid-auto-flow:column;grid-auto-columns:13px}
-.hico.wd i{width:13px;height:13px;border-radius:3px}
+.hico.xw{grid-template-columns:repeat(3,6px)}
+.hico.xw i{width:6px;height:6px}
+.hico.wd{grid-auto-flow:column;grid-auto-columns:8px}
+.hico.wd i{width:8px;height:8px;border-radius:2px}
 .hico i.g{background:#7FA35E}.hico i.y{background:#D6A84C}
-.hlink{color:var(--link);text-decoration:none;font-weight:700}
-.hubx{position:relative;padding:0 6px}
-/* today's study: a ring of what is known, the three numbers beside it, the start button under them */
-.today{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
-.today .btn{grid-column:1/-1}
-.ring{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--brand) calc(var(--p,0)*360deg),var(--gold-soft) 0)}
-.ring>span{width:78px;height:78px;border-radius:50%;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;text-align:center}
-.ring b{font-size:1.65rem;font-weight:700;font-variant-numeric:tabular-nums}
-.ring small{font-size:.74rem;color:var(--muted);margin-top:2px}
-.tlist{display:flex;flex-direction:column;min-width:0}
-.tlist h3{margin:0 0 4px;font-size:1.15rem}
-.tlist div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dotted var(--line);font-size:.95rem}
-.tlist div:last-child{border:0}
-.tlist div b{font-variant-numeric:tabular-nums}
+.hlink{color:var(--link);text-decoration:none;font-weight:700;font-size:.86rem;padding:2px 4px;min-height:28px}
+/* today's study: unified hero card (header with scope chip + ? button, compact ring + 2 metrics, CTA) */
+.today{display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px;box-shadow:0 4px 16px -12px rgba(42,27,16,.28)}
+.today-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.today-head h3{margin:0;font-size:1.06rem;white-space:nowrap}
+.today-act{display:flex;align-items:center;gap:6px;min-width:0}
+.scchip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--soft);color:var(--ink);font-size:.8rem;font-weight:700}
+.scchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scchip i{font-style:normal;font-size:.78rem;color:var(--muted);flex:none}
+.lhelp{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:.85rem;font-weight:700;display:inline-grid;place-items:center;padding:0}
+.today .tlist{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0}
+.today .tlist div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
+.today .tlist b{font-family:var(--f-word);font-size:1.55rem;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ink)}
+.today .tlist span{font-size:.82rem;font-weight:600;color:var(--muted)}
+/* compact progress card on home */
+.pgcard{display:flex;flex-direction:column;gap:8px;width:100%;text-align:start;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 16px}
+.pgcard-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%}
+.pgcard-top b{font-size:.94rem;font-weight:700;color:var(--ink)}
+.pgcard-top span{font-size:.84rem;font-weight:600;color:var(--brand);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pgcard .bar{width:100%;height:6px;border-radius:3px}
 .btn{box-shadow:0 6px 14px -9px rgba(60,25,10,.7)}
 .btn.line,.btn.ghost{box-shadow:none}
 .scopebar,.dpsum,.stat,.qcard,.wend,.install,.hud div{border-radius:14px}
@@ -678,9 +688,25 @@ body.kbmode .tabs button[aria-selected="true"] i{background:transparent}
 .locrules li.zero b{color:var(--muted)}
 .locintro .locbest{margin:0;font-size:.9rem;color:var(--muted)}
 .locintro .locbest b{color:var(--ink)}
-/* "הכנה לדף" outside a page range (1.9): label, page picker and button in one row */
-.hold.prepq .holdl{border-style:dashed}
-.hold.prepq select{flex:none;width:auto;min-width:96px;min-height:40px;padding:6px 10px;font:inherit;font-weight:600;color:var(--ink)}
+/* "הכנה לדף" in a single clean row */
+.hold{display:flex;align-items:center;gap:8px;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px 12px}
+.hold .holdl{flex:1;min-width:0;text-align:start;background:none;border:0;padding:4px 2px;color:var(--ink);font:inherit;font-size:.94rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hold .btn{flex:none;min-height:38px;padding:6px 14px;font-size:.9rem;border-radius:10px}
+.hold.prepq .holdl{border:0}
+.hold.prepq select{flex:none;width:auto;min-width:96px;min-height:38px;padding:4px 10px;border-radius:10px;font:inherit;font-size:.9rem;font-weight:600;color:var(--ink)}
+/* "איפה בגמרא?": chapter chips and collapsible scoring legend */
+.locpks{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:196px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+.lpkc{display:flex;align-items:center;gap:6px;text-align:start;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:6px 8px;min-height:36px;font-size:.84rem;font-weight:600;line-height:1.2;min-width:0;overflow:hidden}
+.lpkc i{font-style:normal;font-family:var(--f-word);font-weight:700;color:var(--gold);flex:none;min-width:1.2em;text-align:center}
+.lpkc[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.lpkc[aria-pressed="true"] i{color:var(--brand-ink)}
+.locpksum{margin:0;font-size:.84rem}
+.locrules-box{border-top:1px solid var(--line);padding-top:8px}
+.locrules-box summary{cursor:pointer;font-size:.86rem;font-weight:700;color:var(--muted);list-style:none;display:flex;align-items:center;justify-content:space-between;padding:2px 0}
+.locrules-box summary::-webkit-details-marker{display:none}
+.locrules-box summary::after{content:"▾";font-size:.9rem;transition:transform .15s}
+.locrules-box[open] summary::after{transform:rotate(180deg)}
+.locrules-box .locrules{margin-top:6px}
 /* a friend's challenge in "איפה בגמרא?" (1.10) */
 .locchal{margin:0;font-size:.88rem;color:var(--muted);text-align:center}
 .locchal b{color:var(--ink);font-variant-numeric:tabular-nums}

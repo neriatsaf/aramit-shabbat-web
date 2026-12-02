@@ -1,10 +1,10 @@
 /* פשיטא: the learn tab: the round of the day, the learning card, page prep (הכנה לדף), the daily hub */
 import './state.js';   /* first: keeps the modules running in order */
-import { $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeBar, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
+import { $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
 import { drillOn } from './dict.js';
 import { makeQ } from './quiz.js';
 import { dailyShareText, shareResult, mmss, openArchive, startXWDaily, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
-import { WKEY, backupNote, shieldMeterHtml, shieldNotice, startWordle, streakInfo, streakOf } from './wordle.js';
+import { WKEY, backupNote, shieldNotice, startWordle, streakInfo, streakOf } from './wordle.js';
 import { closeSheet, localDay, openSheet, two } from './settings.js';
 import { R, bindInstall, goBack, installHtml, nav, render } from './main.js';
 
@@ -33,12 +33,36 @@ function dailyCardHtml() {
   const wl = S.settings.wdLast && S.settings.wdLast.day === day ? S.settings.wdLast : null, wn = wi.n;
   let wgo = false; try { const o = JSON.parse(localStorage.getItem(WKEY) || 'null'); wgo = !!(o && o.day === day && o.rows && o.rows.length && !o.done); } catch (x) { /* none */ }
   const ed = tb ? tb.ed : xwEdition(day);
-  return '<div class="hub" id="hub"><p class="hubh">האתגרים של היום</p><div class="hubg">' +
-    '<button class="hcard" id="h-xw"><span class="hico xw" aria-hidden="true"><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i></span><b>התשחץ היומי #' + ed + '</b>' + (tb ? '<span class="ht">' + esc(tb.theme) + '</span>' : '') +
-      '<span class="hs' + (d ? ' ok' : '') + '" dir="rtl">' + (d ? 'הושלם ב-' + mmss(d.secs) + ' ✓' : going ? 'בתהליך' : 'פתור עכשיו') + '</span><span class="hf" dir="rtl">\u200f🔥 ' + n + ' <em>🛡️ ' + xi.shields + '/2</em></span>' + shieldMeterHtml(xi, true) + '</button>' +
-    '<button class="hcard" id="h-wd"><span class="hico wd" aria-hidden="true"><i class="g"></i><i></i><i class="y"></i><i></i><i class="g"></i></span><b>וורדל #' + ed + '</b><span class="ht">מילה יומית בחמש אותיות</span>' +
-      '<span class="hs' + (wl && wl.won ? ' ok' : '') + '" dir="rtl">' + (wl ? '\u200f' + (wl.won ? wl.n + '/6 ✓' : 'X/6') : wgo ? 'בתהליך' : 'פתור עכשיו') + '</span><span class="hf" dir="rtl">\u200f🔥 ' + wn + ' <em>🛡️ ' + wi.shields + '/2</em></span>' + shieldMeterHtml(wi, true) + '</button>' +
-    '</div><div class="hubx">' + (ed > 1 || BETA ? '<button class="hlink" id="h-arch">ארכיון ‹</button>' : '') + (d && tb ? '<button class="hlink" id="h-share">שתף את התשחץ</button>' : '') + '</div></div>';
+  return '<div class="hub" id="hub"><div class="hub-head"><p class="hubh">האתגרים של היום</p><div class="hub-act">' +
+    (d && tb ? '<button class="hlink" id="h-share">שתף</button>' : '') +
+    (ed > 1 || BETA ? '<button class="hlink" id="h-arch">ארכיון ‹</button>' : '') + '</div></div><div class="hubg">' +
+    '<button class="hcard" id="h-xw"><span class="hcard-top"><span class="hico xw" aria-hidden="true"><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i></span><b>תשחץ #' + ed + '</b></span>' +
+      '<span class="hs' + (d ? ' ok' : '') + '" dir="rtl">' + (d ? '\u200f✓ ' + mmss(d.secs) : going ? 'בתהליך' : 'פתור עכשיו') + '</span><span class="hf" dir="rtl">\u200f🔥 ' + n + '</span></button>' +
+    '<button class="hcard" id="h-wd"><span class="hcard-top"><span class="hico wd" aria-hidden="true"><i class="g"></i><i></i><i class="y"></i><i></i><i class="g"></i></span><b>וורדל #' + ed + '</b></span>' +
+      '<span class="hs' + (wl && wl.won ? ' ok' : '') + '" dir="rtl">' + (wl ? '\u200f' + (wl.won ? '✓ ' + wl.n + '/6' : 'X/6') : wgo ? 'בתהליך' : 'פתור עכשיו') + '</span><span class="hf" dir="rtl">\u200f🔥 ' + wn + '</span></button>' +
+    '</div></div>';
+}
+/* compact label for the scope chip inside the home Hero card */
+function scopeChipLabel() {
+  if (SC.by === 'all') return SC.kind === 'words' ? 'כל המסכת' : SC.kind === 'concepts' ? 'כל המושגים' : 'מילים ומושגים';
+  let w = 'כל המסכת';
+  if (SC.by === 'perek') w = !SC.pereks.length ? 'כל הפרקים' : SC.pereks.length === 1 ? 'פרק ' + PEREKS[SC.pereks[0]][0] : SC.pereks.length + ' פרקים';
+  else if (SC.by === 'daf') w = SC.d0 === SC.d1 ? 'דף ' + gem(SC.d0) : 'דפים ' + gem(SC.d0) + ' עד ' + gem(SC.d1);
+  else if (SC.by === 'topic') w = SC.topic < 0 ? 'כל הנושאים' : TOPICS[SC.topic];
+  else if (SC.by === 'seen') w = 'מה שלמדתי';
+  else if (SC.by === 'fav') w = 'מועדפים';
+  else if (SC.by === 'miss') w = 'טעויות חוזרות';
+  return SC.kind === 'concepts' && SC.by !== 'topic' ? 'מושגים · ' + w : SC.kind === 'both' ? 'שניהם · ' + w : w;
+}
+function openLearnHelp() {
+  const drill = drillScope();
+  openSheet('<div class="row between shead"><h2>איך עובד הלימוד?</h2><button class="link" id="lh-close">סגירה</button></div>' +
+    (drill ? '<p>' + (SC.by === 'fav' ? 'תרגול של הערכים שסימנת בכוכב.' : 'תרגול של הערכים שטעית בהם. ערך יוצא מהרשימה אחרי שתי תשובות נכונות ברצף.') + ' תשובה נכונה כאן לא משנה את לוח החזרות, וטעות מחזירה את הערך להתחלה.</p>' : '') +
+    '<p>תשובה נכונה מרחיקה את החזרה הבאה לפי כמה הערך כבר יציב אצלך בזיכרון, מיום אחד ועד חצי שנה. טעות מחזירה את הערך להתחלה.</p>' +
+    '<p class="muted">' + (studyMode() === 'mcq' ? 'ערך נחשב ידוע כשהוא יציב אצלך בזיכרון שבועיים ומעלה.' : 'ערך נחשב ידוע רק אחרי שזכרת אותו בעצמך לפחות פעם אחת, בכרטיס שהופכים.') + '</p>' +
+    '<button class="btn wide" id="lh-ok">הבנתי</button>');
+  $('lh-close').onclick = closeSheet;
+  $('lh-ok').onclick = closeSheet;
 }
 /* where the learner holds in the tractate: a page range (מדף עד דף) chosen in "מה מתרגלים" or in the quiz.
    It filters the daily learning, the quiz and the personal crossword; "+ דף" moves the last page on by one */
@@ -49,9 +73,9 @@ function prepDaf() { const d = S.settings.prepDaf; return Number.isInteger(d) &&
 function holdHtml() {
   if (SC.by !== 'daf') {
     let o = ''; for (let d = 2; d <= 157; d++) o += '<option value="' + d + '"' + (d === prepDaf() ? ' selected' : '') + '>דף ' + gem(d) + '</option>';
-    return '<div class="hold prepq"><span class="holdl">הכנה לדף<small>מה שמופיע לראשונה בדף</small></span><select id="prep-d" aria-label="בחירת דף">' + o + '</select><button class="btn line" id="prep-go">פתיחה</button></div>';
+    return '<div class="hold prepq"><span class="holdl">הכנה לדף</span><select id="prep-d" aria-label="בחירת דף">' + o + '</select><button class="btn line" id="prep-go">פתיחה</button></div>';
   }
-  return '<div class="hold"><button class="holdl" id="hold-open">אוחז ב' + esc(holdLabel()) + '<small>הכנה לדף ' + esc(gem(SC.d1)) + '</small></button><button class="btn line" id="hold-plus"' + (SC.d1 >= 157 ? ' disabled' : '') + '>+ דף</button></div>';
+  return '<div class="hold"><button class="holdl" id="hold-open">אוחז ב' + esc(holdLabel()) + '</button><button class="btn line" id="hold-plus"' + (SC.d1 >= 157 ? ' disabled' : '') + '>+ דף</button></div>';
 }
 /* הכנה לדף: the words and concepts that appear for the first time on the last page of the range, to read before the lesson */
 function openPrep(pick) {
@@ -80,19 +104,20 @@ function renderLearn() {
   const seg = [['var(--soft)', st.fresh], ['var(--gold)', st.boxes[0] + st.boxes[1]], ['var(--brand)', st.boxes[2] + st.boxes[3]], ['var(--good)', st.boxes[4] + st.boxes[5] + st.boxes[6]]];
   const drill = drillScope(), fresh = Math.min(room, st.fresh), todo = drill ? Math.min(list.length, 40) : st.due + fresh;
   const fem = SC.kind === 'words';
-  /* the study of the day first, so its button is on the first screen even with large text (owner, 30.11.2026); then the
-     scope, the daily challenges and page prep (drawn into the slot below), and the progress bar */
-  ST.view.innerHTML = '<div class="today"><div class="ring" style="--p:' + (st.total ? (st.learned / st.total).toFixed(3) : 0) + '"><span><b>' + st.learned + '</b><small>מתוך ' + st.total + '</small></span></div>' +
-    '<div class="tlist"><h3>הלימוד של היום</h3><div><span>לחזרה היום</span><b>' + st.due + '</b></div>' +
-    '<div><span>' + (fem ? 'חדשות להיום' : 'חדשים להיום') + '</span><b>' + fresh + '</b></div>' +
-    '<div><span>ידועים</span><b>' + st.learned + '</b></div></div>' +
+  /* unified hero card (study + scope chip + help ?), then daily challenges, single-row page prep, and compact progress card */
+  ST.view.innerHTML = '<div class="today">' +
+    '<div class="today-head"><h3>הלימוד של היום</h3><div class="today-act">' +
+      '<button class="scchip" id="sc-open" aria-label="מה מתרגלים"><span>' + esc(scopeChipLabel()) + '</span><i>▾</i></button>' +
+      '<button class="lhelp" id="learn-help" aria-label="איך עובד הלימוד?">?</button>' +
+    '</div></div>' +
+    '<div class="tlist">' +
+      '<div><b>' + st.due + '</b><span>לחזרה היום</span></div>' +
+      '<div><b>' + fresh + '</b><span>' + (fem ? 'חדשות להיום' : 'חדשים להיום') + '</span></div>' +
+    '</div>' +
     '<button class="btn wide" id="go"' + (list.length ? '' : ' disabled') + '>' + (!list.length ? 'אין ערכים בבחירה הזו' : drill ? 'תרגול הרשימה (' + todo + ')' : todo ? 'התחלת הלימוד של היום (' + todo + ')' : 'להמשיך ללמוד') + '</button></div>' +
-    scopeBar() + '<div id="lh-slot"></div>' +
-    (list.length ? '<div class="stack"><div class="bar">' + seg.map(s => s[1] ? '<i style="background:' + s[0] + ';width:' + (s[1] / st.total * 100) + '%"></i>' : '').join('') + '</div>' +
-    '<div class="legend"><span style="--c:var(--good)">ידועים ' + seg[3][1] + '</span><span style="--c:var(--brand)">בתהליך ' + seg[2][1] + '</span><span style="--c:var(--gold)">בתחילת הדרך ' + seg[1][1] + '</span><span style="--c:var(--line)">עוד לא נלמדו ' + st.fresh + '</span></div>' +
-    '<button class="link start" id="pg-open">ההתקדמות שלי ‹</button></div>' : '') +
-    (drill ? '<p class="note">' + (SC.by === 'fav' ? 'תרגול של הערכים שסימנת בכוכב.' : 'תרגול של הערכים שטעית בהם. ערך יוצא מהרשימה אחרי שתי תשובות נכונות ברצף.') + ' תשובה נכונה כאן לא משנה את לוח החזרות, וטעות מחזירה את הערך להתחלה.</p>' :
-    '<p class="small muted">תשובה נכונה מרחיקה את החזרה הבאה לפי כמה הערך כבר יציב אצלך בזיכרון, מיום אחד ועד חצי שנה. טעות מחזירה את הערך להתחלה. ' + (studyMode() === 'mcq' ? 'ערך נחשב ידוע כשהוא יציב אצלך בזיכרון שבועיים ומעלה.' : 'ערך נחשב ידוע רק אחרי שזכרת אותו בעצמך לפחות פעם אחת, בכרטיס שהופכים.') + '</p>');
+    '<div id="lh-slot"></div>' +
+    (list.length ? '<button class="pgcard" id="pg-open"><span class="pgcard-top"><b>ההתקדמות שלי</b><span>' + st.learned.toLocaleString('en-US') + ' מתוך ' + st.total.toLocaleString('en-US') + ' ידועים ‹</span></span>' +
+    '<span class="bar">' + seg.map(s => s[1] ? '<i style="background:' + s[0] + ';width:' + (s[1] / st.total * 100) + '%"></i>' : '').join('') + '</span></button>' : '');
   const slot = ST.view.querySelector('#lh-slot'); slot.insertAdjacentHTML('beforebegin', dailyCardHtml() + holdHtml()); slot.remove(); $('h-xw').onclick = startXWDaily; $('h-wd').onclick = startWordle;
   /* on the first day there is nothing in the archive yet */
   if ($('h-arch')) $('h-arch').onclick = openArchive;
@@ -105,6 +130,7 @@ function renderLearn() {
   ST.view.insertAdjacentHTML('beforeend', installHtml()); bindInstall();
   $('go').onclick = () => startSession();
   $('sc-open').onclick = () => openScope(renderLearn);
+  $('learn-help').onclick = openLearnHelp;
   const pg = $('pg-open'); if (pg) pg.onclick = () => openMyProgress();
 }
 function buildQueue(kind) {

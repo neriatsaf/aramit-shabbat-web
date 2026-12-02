@@ -12,7 +12,7 @@ function renderGames() {
   gameCfg.scope = 'all'; gameCfg.kind = 'words';
   const lb = locBest();
   ST.view.innerHTML = '<h2>משחקים</h2><div class="menu">' +
-    '<button id="g-loc" class="hot"><b>איפה בגמרא? <i class="new">חדש</i></b><span>קטע קצר ממסכת שבת: מאיזה פרק ומאיזה דף הוא? עשרה קטעים, עד 1,000 נקודות</span>' + (Number.isInteger(lb) ? '<em>שיא: ' + locNum(lb) + '/1,000</em>' : '') + '</button>' +
+    '<button id="g-loc"><b>איפה בגמרא?</b><span>קטע קצר ממסכת שבת: מאיזה פרק ומאיזה דף הוא? עשרה קטעים, עד 1,000 נקודות</span>' + (Number.isInteger(lb) ? '<em>שיא: ' + locNum(lb) + '/1,000</em>' : '') + '</button>' +
     '<button id="g-xw"><b>תשחץ אישי</b><span>לוח חדש מהמילים שתבחר: כל המאגר, מה שלמדת או לפי פרקים</span></button>' +
     '<button id="g-match"><b>התאמת זוגות</b><span>לחבר שש מילים בארמית לפירוש שלהן, כמה שיותר מהר</span>' + (bm ? '<em>שיא: ' + bm + ' שנ\'</em>' : '') + '</button>' +
     '<button id="g-blitz"><b>אתגר 30 שניות</b><span>לזהות כמה שיותר מילים לפני שהזמן נגמר, עם ניקוד ורצף</span>' + (bb ? '<em>שיא: ' + bb + '</em>' : '') + '</button>' +
