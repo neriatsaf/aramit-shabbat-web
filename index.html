@@ -35,11 +35,26 @@ if (location.hostname === 'pshita.tsafrir.com' && !/[?&]test\b/.test(location.se
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); };
   window.gtag('js', new Date()); window.gtag('config', 'G-NBG3N3QDR1');
-  /* the script itself only after the page has loaded, so it does not compete with the first screen; the events until then wait in dataLayer */
-  window.addEventListener('load', function () { var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-NBG3N3QDR1'; s.onerror = function () { /* blocked or offline */ }; document.head.appendChild(s); });
+  /* the script itself only 3.5 seconds after the page has loaded and then on an idle moment (1.16.1), so it does not compete
+     with the first screen or a first tap; the events until then wait in dataLayer and go out when it arrives */
+  window.addEventListener('load', function () { setTimeout(function () { var go = function () { var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-NBG3N3QDR1'; s.onerror = function () { /* blocked or offline */ }; document.head.appendChild(s); }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 2000 }); else go(); }, 3500); });
 }</script>
 <link rel="preload" href="fonts/assistant-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<!-- the app's modules, fetched together with the data scripts instead of one round trip after js/main.js (1.16.1);
+     tests/smoke.js checks this list against www/js -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/settings.js">
+<link rel="modulepreload" href="js/rules.js">
+<link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/core.js">
+<link rel="modulepreload" href="js/learn.js">
+<link rel="modulepreload" href="js/dict.js">
+<link rel="modulepreload" href="js/quiz.js">
+<link rel="modulepreload" href="js/games.js">
+<link rel="modulepreload" href="js/locator.js">
+<link rel="modulepreload" href="js/xw.js">
+<link rel="modulepreload" href="js/wordle.js">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">

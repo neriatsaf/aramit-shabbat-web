@@ -4,7 +4,7 @@ import { norm, stripPrefix } from './rules.js';
 import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, dayNum, dayRunsAt, fsrsState, gradeProg, seedStudyDays } from './core.js';
 import { keepNext, studyMode } from './learn.js';
 import { ctInit, quizItems } from './quiz.js';
-import { bankInit, dailyInit, xwInit, xwOv } from './xw.js';
+import { bankInit, dailyInit, xwcInit, xwOv } from './xw.js';
 import { wdcInit } from './wordle.js';
 import { closeSheet, mirrorSoon, now, openSheet } from './settings.js';
 import { R } from './main.js';
@@ -13,7 +13,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '1.16.0';
+const VERSION = '1.16.1';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -649,6 +649,8 @@ function openScope(after) {
   const close = () => { closeSheet(); after(); };
   $('sc-close').onclick = close; $('sc-done').onclick = close;
   bindScope(() => openScope(after));
+  /* the counts by chapter take every place a word appears (occ.js): if it is not in yet, they are drawn again when it arrives */
+  if (!lazyHas(['occ'])) need(['occ'], 'high').then(() => { if (document.querySelector('#sheet-host #sc-done')) openScope(after); }, () => { /* offline: first places only */ });
 }
 
 /* ---------- progress ---------- */
@@ -665,10 +667,11 @@ function openProgress() {
 /* a script loaded on demand, once: the same promise for every caller. A failure (offline before the file was cached) is
    not kept, so the next call tries again */
 const SCRIPTS = {};
-function loadScript(src) {
+function loadScript(src, prio) {
   if (SCRIPTS[src]) return SCRIPTS[src];
   return (SCRIPTS[src] = new Promise((ok, fail) => {
-    const s = document.createElement('script'); s.src = src; s.async = true;
+    /* prio (1.16.1): 'high' for a file a tap waits for, 'low' for the background load, so the tap's file goes first */
+    const s = document.createElement('script'); s.src = src; s.async = true; if (prio) s.fetchPriority = prio;
     s.onload = () => ok(); s.onerror = () => { delete SCRIPTS[src]; s.remove(); fail(new Error('load ' + src)); };
     document.head.appendChild(s);
   }));
@@ -678,28 +681,31 @@ function loadScript(src) {
    The rest is fetched on demand, from the offline cache once the site was visited:
    occ.js (where each entry appears) and the files of the crossword and the Wordle (bank.js, xwclues.js, daily-boards.js,
    wdclues.js; 1.15.2) start once the first screen is drawn and the browser is idle; a tap on them before that loads them at once; content.js (the content quiz) and examples.js (the context sentences) wait until a screen asks for them.
+   Each screen waits only for its own files (1.16.1): the Wordle for WDN (about 18 KB), the daily crossword for XWD, the
+   personal crossword for XWN, whose word pools (xwInit) are built on first use or when the browser is idle, never on a tap
+   for the Wordle or the daily board.
    A screen that needs a file not yet in shows "טוען..." and draws itself when it arrives. need() can be called from
    anywhere: one promise per file, and the file's own set-up runs once */
-const LAZY = { occ: ['occ.js', occInit], bank: ['bank.js', bankInit], xwclues: ['xwclues.js', null], daily: ['daily-boards.js', dailyInit], wdclues: ['wdclues.js', wdcInit], content: ['content.js', ctInit], examples: ['examples.js', null] };
-const LAZY_IN = new Set(), XWN = ['bank', 'xwclues', 'daily', 'wdclues'];
+const LAZY = { occ: ['occ.js', occInit], bank: ['bank.js', bankInit], xwclues: ['xwclues.js', xwcInit], daily: ['daily-boards.js', dailyInit], wdclues: ['wdclues.js', wdcInit], content: ['content.js', ctInit], examples: ['examples.js', null] };
+/* WDN the Wordle (its word list and hints), XWD a daily or archived crossword board, XWN the personal crossword (all four) */
+const LAZY_IN = new Set(), WDN = ['daily', 'wdclues'], XWD = ['bank', 'xwclues', 'daily'], XWN = ['bank', 'xwclues', 'daily', 'wdclues'];
 /* a file already in the page (an older index.html still in a cache, or a test that put it there) counts as loaded */
 const LAZY_GLOBAL = { occ: 'OCC', bank: 'BANK', xwclues: 'XW_CLUES', daily: 'DAILY', wdclues: 'WD_CLUES', content: 'CQ', examples: 'EXAMPLES' };
 function lazyHas(names) { return names.every(n => LAZY_IN.has(n)); }
 function lazyMark(n) {
   if (LAZY_IN.has(n)) return;
   LAZY_IN.add(n); if (LAZY[n][1]) LAZY[n][1]();
-  if (XWN.includes(n) && lazyHas(XWN)) xwInit();
   ver++;   /* every panel drawn before is redrawn when next shown */
 }
-function need(names) {
-  return Promise.all(names.map(n => LAZY_IN.has(n) ? null : (window[LAZY_GLOBAL[n]] ? (lazyMark(n), null) : loadScript(LAZY[n][0]).then(() => lazyMark(n)))));
+function need(names, prio) {
+  return Promise.all(names.map(n => LAZY_IN.has(n) ? null : (window[LAZY_GLOBAL[n]] ? (lazyMark(n), null) : loadScript(LAZY[n][0], prio).then(() => lazyMark(n)))));
 }
 /* the start of an action that needs a file: when it is not in yet, the action runs again once it is. Returns true when it waits */
 function lazyWait(names, fn, args) {
   if (lazyHas(names)) return false;
   toast('טוען...');
-  need(names).then(() => { const t = $('toast'); if (t && t.textContent === 'טוען...') t.hidden = true; fn.apply(null, args || []); }, () => toast('לא הצלחתי לטעון את הנתונים. בדקו את החיבור לרשת ונסו שוב'));
+  need(names, 'high').then(() => { const t = $('toast'); if (t && t.textContent === 'טוען...') t.hidden = true; fn.apply(null, args || []); }, () => toast('לא הצלחתי לטעון את הנתונים. בדקו את החיבור לרשת ונסו שוב'));
   return true;
 }
 
-export { MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WORDS, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver };
+export { MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver };

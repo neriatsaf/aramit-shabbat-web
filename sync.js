@@ -303,7 +303,11 @@
       const f = readFlag(); if (f) { st.user = { uid: f.uid, name: f.name, email: f.email }; st.last = f.last || 0; }
       let back = false; try { back = !!root.sessionStorage.getItem(BACK); root.sessionStorage.removeItem(BACK); } catch (e) { /* ignore */ }
       const start = () => { if ((readFlag() || back) && online()) boot().catch(() => {}); };
-      start();
+      /* the Firebase SDK (three modules from gstatic) loads once the page has loaded and the browser is idle (1.16.1), so it
+         never competes with the first screen or a first tap; signing in, coming back from the sign-in page or a change to push boots it at once as before */
+      const later = () => setTimeout(() => { if (root.requestIdleCallback) root.requestIdleCallback(start, { timeout: 2000 }); else start(); }, 1500);
+      if (back) start(); /* back from the Google sign-in page: finish it at once */
+      else if (root.document.readyState === 'complete') later(); else root.addEventListener('load', later, { once: true });
       root.addEventListener('online', () => { st.offline = false; if (backend) syncNow(); else start(); changed(); });
       root.addEventListener('offline', () => { st.offline = true; changed(); });
       root.document.addEventListener('visibilitychange', () => {

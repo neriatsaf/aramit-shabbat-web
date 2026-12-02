@@ -1,7 +1,7 @@
 /* פשיטא: the arrow crossword (תשחץ): the daily board, personal boards, the archive, the board on screen */
 import './locator.js';   /* first: keeps the modules running in order */
 import { acronymLeak, answerInGloss, norm, plainHebrew, rootLeak, xwLetters, xwVague } from './rules.js';
-import { $, APP_URL, BETA, CN, D, NATIVE, PEREKS, S, SC, ST, WORDS, XWN, bare, bindSeg, cSource, countLine, dafName, esc, getGlossForMode, gloss, inScope, lazyWait, loadScript, noParens, ordPk, pid, sameMeaning, save, short, shuffle, timers, toast, track } from './state.js';
+import { $, APP_URL, BETA, CN, D, NATIVE, PEREKS, S, SC, ST, WDN, WORDS, XWD, XWN, bare, bindSeg, cSource, countLine, dafName, esc, getGlossForMode, gloss, inScope, lazyHas, lazyWait, loadScript, noParens, ordPk, pid, sameMeaning, save, short, shuffle, timers, toast, track } from './state.js';
 import { dayOf, holdLabel, reviewHtml, xwStreakInfo } from './learn.js';
 import { DEL_SVG, drillOn } from './dict.js';
 import { quizCfg } from './quiz.js';
@@ -94,10 +94,14 @@ const XN = 9;
 let XW_SKIP = new Set();
 /* nor an entry of the expanded store whose whole meaning is the same word in Hebrew (עיניהן: עיניהם; plainHebrew, rules.js) */
 const xwOk = (e, txt, lim) => { const o = xwOv(e), t = o || txt; return !XW_SKIP.has(xwSrc(e) + ':' + e.w) && !(e.ext && plainHebrew(e.w, e.m0)) && t.length <= lim && !answerInGloss(e.w, o || (e.bk ? e.s : e.m0)) && !xwVague(e.w, t) && !rootLeak(e.w, String(t).replace(/\s*\([^)]*\)/g, '')) && !acronymLeak(e.w, t); };
-let XW_ALL = [], XW_TWO = [];
-/* the crossword pools, once bank.js and xwclues.js are in */
+let XW_ALL = [], XW_TWO = [], XW_POOLS = false;
+/* the crossword definitions (xwclues.js), as soon as the file is in: cheap, and all a daily board needs */
+function xwcInit() { XWC = window.XW_CLUES || {}; XW_SKIP = new Set(window.XW_SKIP || []); }
+/* the word pools of the personal crossword, built once bank.js and xwclues.js are in (1.16.1: on first use, or when the
+   browser is idle after the background load; about 0.7 s of a slow phone, so never on the way to the Wordle or the daily board) */
 function xwInit() {
-  XWC = window.XW_CLUES || {}; XW_SKIP = new Set(window.XW_SKIP || []);
+  if (XW_POOLS || !lazyHas(['bank', 'xwclues'])) return;
+  XW_POOLS = true;
   XW_ALL = WORDS.filter(e => /^[א-ת]{3,7}$/.test(e.w) && !(e.ext && /בעל כמה פירושים/.test(e.m0)) && xwOk(e, e.cn ? e.s : short(e), 34));
   const seenAll = new Set(XW_ALL.map(e => norm(e.w)));
   BK.forEach(e => { if (/^[א-ת]{3,7}$/.test(e.w) && !seenAll.has(norm(e.w)) && xwOk(e, e.s, 40)) { seenAll.add(norm(e.w)); XW_ALL.push(e); } });
@@ -128,10 +132,11 @@ function xwSrcOk(e, k) {
   return true;
 }
 function xwPoolOf(list) { return list.filter(e => xwSrcOk(e) && (SC.by !== 'daf' || xwCfg.src !== 'all' || (!e.bk && inScope(e)))); }
-function xwPool() { return xwPoolOf(XW_ALL); }
+function xwPool() { xwInit(); return xwPoolOf(XW_ALL); }
 /* the pool of the rectangular board (xw-worker.js): the same choice, with the clean two-letter words, in the form the worker
    takes. m keeps two entries of one meaning (אית and איכא) off the same board, as sameMeaning does for the old generator */
 function xwRectPool() {
+  xwInit();
   return xwPoolOf(XW_ALL.concat(XW_TWO)).map(e => ({ s: xwSrc(e), i: e.i, w: e.w, clue: xwDef(e), m: e.bk ? '' : bare(short(e)) }));
 }
 
@@ -327,7 +332,7 @@ function xwBusyUi(on) {
   const n = $('xw-new'); if (n) n.disabled = on;
 }
 function startXW() {
-  if (lazyWait(XWN, startXW)) return;
+  if (lazyWait(XWN.concat(['occ']), startXW)) return;
   const src = xwPool();
   if (src.length < XW_MIN_POOL) { toast('צריך לפחות ' + XW_MIN_POOL + ' מילים כדי לבנות לוח. כדאי להרחיב את הבחירה'); return; }
   if (xwBusy) return;
@@ -352,8 +357,9 @@ function startXW() {
 /* what each screen needs before it can be drawn */
 function lazyFor(tab, sub) {
   const narrow = SC.by === 'perek' || SC.by === 'daf';
-  if (tab === 'xw') return XWN;
-  if (tab === 'games') return sub === 'wordle' ? XWN : sub && sub.indexOf('loc') !== 0 && narrow ? ['occ'] : [];
+  /* the personal crossword also needs occ.js: a board by chapters takes every chapter a word appears in (e.pkm) */
+  if (tab === 'xw') return sub === 'board' ? XWD : XWN.concat(['occ']);
+  if (tab === 'games') return sub === 'wordle' ? WDN : sub && sub.indexOf('loc') !== 0 && narrow ? ['occ'] : [];
   if (tab === 'quiz') return (quizCfg.mode === 'content' ? ['content'] : []).concat(narrow ? ['occ'] : []);
   if (tab === 'dict') return ['occ'];
   if (tab === 'learn' && sub) return narrow ? ['occ'] : [];
@@ -370,10 +376,10 @@ function nowEd() { const day = localDay(); return BETA && day < LAUNCH ? 0 : xwE
 function archMax() { return BETA && window.DAILY ? window.DAILY.boards.length : xwEdition(localDay()) - 1; }
 function archTag(n) { const ed = nowEd(); return n > ed ? '<span class="atag fut">עתידי</span>' : n === ed ? '<span class="atag now">היום</span>' : ''; }
 /* an edition of the archive; in the beta, today's edition and the coming ones are a look only: nothing of them is recorded */
-function openArchXW(n) { if (lazyWait(XWN, openArchXW, [n])) return; const dd = edDay(n), bd = xwDailyBoard(dd); if (!bd) return; const g = xwGame(bd); g.arch = dd; g.lab = BETA && n >= nowEd(); xwOpen(g); }
-function openArchWD(n) { if (lazyWait(XWN, openArchWD, [n])) return; const g = wdFor(edDay(n), true); if (!g) return; g.lab = BETA && n >= nowEd(); ST.wd = g; if (R.tab === 'games' && R.sub === 'wordle') renderWordle(); else nav('games', 'wordle'); }
+function openArchXW(n) { if (lazyWait(XWD, openArchXW, [n])) return; const dd = edDay(n), bd = xwDailyBoard(dd); if (!bd) return; const g = xwGame(bd); g.arch = dd; g.lab = BETA && n >= nowEd(); xwOpen(g); }
+function openArchWD(n) { if (lazyWait(WDN, openArchWD, [n])) return; const g = wdFor(edDay(n), true); if (!g) return; g.lab = BETA && n >= nowEd(); ST.wd = g; if (R.tab === 'games' && R.sub === 'wordle') renderWordle(); else nav('games', 'wordle'); }
 function openArchive() {
-  if (lazyWait(XWN, openArchive)) return;
+  if (lazyWait(['daily'], openArchive)) return;
   const ed = nowEd(), arch = S.settings.arch || { xw: {}, wd: {} }, rows = [], max = archMax();
   const order = []; if (BETA) for (let n = 1; n <= max; n++) order.push(n); else for (let n = max; n >= 1; n--) order.push(n);
   order.forEach(n => {
@@ -410,7 +416,10 @@ function bindLabNav(g, ed, open, repaint, p) {
   $(p + '-peek').onclick = () => { g.peek = !g.peek; repaint(); };
 }
 function startXWDaily() {
-  if (lazyWait(XWN, startXWDaily)) return;
+  /* a tap before the files are in (1.16.1): the crossword screen opens at once with a clean loading state, and the board
+     opens there when they arrive (paint in main.js) */
+  if (!lazyHas(XWD)) { ST.xwWait = 'daily'; ST.xg = null; nav('xw', 'board'); return; }
+  ST.xwWait = null;
   const day = localDay(), saved = xwLoad();
   if (saved && saved.day === day && saved.b.anchor) { track('xw_daily_start', { ed: saved.b.ed, resumed: 1 }); xwOpen(saved); return; }
   const b = xwDailyBoard(day);
@@ -429,7 +438,7 @@ function xwGame(b) {
   return { type: 'xw', b, cw, out, typed: new Array(N).fill(''), bad: new Set(), hint: new Set(), wrongW: new Set(), hintW: new Set(), act: 0, cur: b.words[0].cells[0], checks: 0, secs: 0, day: '', open: false, done: false };
 }
 function xwOpen(g) {
-  ST.xg = g; xwSave();
+  ST.xg = g; ST.xwWait = null; xwSave();
   const inBoard = R.tab === 'xw' && R.sub === 'board';
   if (inBoard) { renderXW(); return; }
   nav('xw', 'board', R.tab === 'xw' && R.sub === 'review');
@@ -1013,4 +1022,4 @@ document.addEventListener('keydown', ev => {
   else if (k === ' ') { ev.preventDefault(); const ws = ST.xg.cw[ST.xg.cur]; if (ws && ws.length > 1) { ST.xg.act = ws.find(i => i !== ST.xg.act); ST.xg._tp = null; xwPatch(); xwSaveSoon(); } }
 });
 
-export { BK, XE, dailyInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
+export { BK, XE, dailyInit, xwcInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };

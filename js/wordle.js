@@ -1,7 +1,7 @@
 /* פשיטא: the Wordle of the tractate: one word of five letters a day, six guesses */
 import './xw.js';   /* first: keeps the modules running in order */
 import { norm, xwLetters } from './rules.js';
-import { $, APP_URL, BYID, CN, D, NATIVE, PEREKS, S, ST, XWN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, gloss, lazyWait, ordPk, pid, pkOf, save, starHtml, toast, track } from './state.js';
+import { $, APP_URL, BYID, CN, D, NATIVE, PEREKS, S, ST, WDN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, gloss, lazyHas, need, ordPk, pid, pkOf, save, starHtml, toast, track } from './state.js';
 import { wdScore, wdStatsAdd, wdStatsOf } from './core.js';
 import { dayOf } from './learn.js';
 import { DEL_SVG } from './dict.js';
@@ -31,7 +31,7 @@ let HEW = null, HEW_P = null, HEW_FAIL = false;
 function heWordsLoad() {
   if (window.HE_WORDS5 || HEW_FAIL) return Promise.resolve();
   if (!HEW_P) HEW_P = new Promise(res => {
-    const el = document.createElement('script'); el.src = 'hewords.js';
+    const el = document.createElement('script'); el.src = 'hewords.js'; el.fetchPriority = 'low';
     el.onload = () => res(); el.onerror = () => { HEW_FAIL = true; res(); };
     document.head.appendChild(el);
   });
@@ -41,6 +41,9 @@ function heWords() {
   if (!HEW && window.HE_WORDS5) { const t = window.HE_WORDS5; HEW = new Set(); for (let i = 0; i + 5 <= t.length; i += 5) HEW.add(t.slice(i, i + 5)); }
   return HEW;
 }
+/* the crossword bank (bank.js) adds a few guesses of five letters (wdDict); the Wordle no longer waits for it (1.16.1): it
+   loads in the background once the board is drawn, and a guess that is not found waits for it once, as for hewords.js */
+function wdMore() { return Promise.all([heWordsLoad(), need(['bank'], 'low').catch(() => null)]); }
 function wdValid(w) { w = norm(w); const h = heWords(); return wdDict().has(w) || !!(h && h.has(w)); }
 function wdShow(ch, i) { return i === 4 && W_FIN[ch] ? W_FIN[ch] : ch; }
 /* the colours of a guess (wdScore) and the statistics (wdStatsOf, wdStatsAdd) are pure logic in core.js, checked in node */
@@ -66,9 +69,19 @@ function wdChapter(e) {
   const k = e.cn ? e.pk : (Number.isInteger(e.pk) ? e.pk : pkOf(e.a));
   return 'פרק ' + ordPk(k) + ': ' + PEREKS[k][0];
 }
-function startWordle() { if (lazyWait(XWN, startWordle)) return; ST.wd = wdToday(); if (!ST.wd) { toast('המילה היומית לא נמצאה'); return; } track('wordle_start', { ed: ST.wd.ed, resumed: ST.wd.rows.length ? 1 : 0, done: ST.wd.done ? 1 : 0 }); nav('games', 'wordle'); }
-function renderWordle() {
-  const g = ST.wd; heWordsLoad();
+function startWordle() {
+  /* a tap before the files are in (1.16.1): the Wordle screen opens at once with an empty board, and the word of the day
+     fills in when daily-boards.js and wdclues.js (about 18 KB) arrive (paint in main.js) */
+  if (!lazyHas(WDN)) {
+    ST.wd = null; nav('games', 'wordle');
+    need(WDN, 'high').then(() => { const g = ST.wd || wdToday(); if (g) track('wordle_start', { ed: g.ed, resumed: g.rows.length ? 1 : 0, done: g.done ? 1 : 0 }); }, () => { /* the screen says it could not load */ });
+    return;
+  }
+  ST.wd = wdToday(); if (!ST.wd) { toast('המילה היומית לא נמצאה'); return; } track('wordle_start', { ed: ST.wd.ed, resumed: ST.wd.rows.length ? 1 : 0, done: ST.wd.done ? 1 : 0 }); nav('games', 'wordle'); }
+/* wait: the empty board shown while the word of the day loads (1.16.1), same size as the real one so nothing jumps */
+function renderWordle(wait) {
+  const g = wait === true ? { ed: xwEdition(localDay()), rows: [], cur: '', hint: false, done: false, wait: true } : ST.wd;
+  if (!g.wait) wdMore();
   /* in play the board fits the screen without scrolling; once it ends, the summary under it is longer than the screen, so the
      screen scrolls (1.15) and the tiles keep a fixed size */
   ST.view.className = g.done ? 'panel' : 'panel tight';
@@ -83,7 +96,7 @@ function renderWordle() {
   g.rows.forEach(w => wdScore(w, g.ans).forEach((v, i) => { const c = w[i]; if (!st[c] || rank[v] > rank[st[c]]) st[c] = v; }));
   const keyCls = ch => { const v = st[norm(ch)]; return v ? ' class="k-' + v + '"' : ''; };
   const end = g.done ? wdEndHtml() : '';
-  ST.view.innerHTML = '<div class="wd' + (g.done ? ' done' : '') + '"><div class="row between"><b class="wtitle">וורדל מסכת שבת #' + g.ed + (g.arch ? ' (ארכיון)' : '') + '</b><span>' + (g.done ? '' : '<button class="link" id="wd-hint"' + (g.hint ? ' disabled' : '') + '>רמז 💡</button> ') + '<button class="link" id="quit">חזרה</button></span></div>' +
+  ST.view.innerHTML = '<div class="wd' + (g.done ? ' done' : '') + '"><div class="row between"><b class="wtitle">וורדל מסכת שבת #' + g.ed + (g.arch ? ' (ארכיון)' : '') + '</b><span>' + (g.done ? '' : '<button class="link" id="wd-hint"' + (g.hint || g.wait ? ' disabled' : '') + '>רמז 💡</button> ') + '<button class="link" id="quit">חזרה</button></span></div>' +
     labNavHtml(g, g.ed, 'lw') +
     (g.peek ? '<p class="small wclue labpeek">🛠️ ' + esc(g.e.w) + ' (' + esc(g.ans) + '): ' + esc(getGlossForMode(g.e, 'dictionary')) + '</p>' : '') +
     (g.hint ? '<p class="small wclue">💡 ' + esc(wdClue(g.e)) + '</p>' : '') +
@@ -93,8 +106,9 @@ function renderWordle() {
       row.split('').map(ch => '<button data-ch="' + ch + '"' + keyCls(ch) + '>' + ch + '</button>').join('') +
       (i === 0 ? '<button class="del" id="wd-del" aria-label="מחיקה">' + DEL_SVG + '</button>' : '') + '</div>').join('') + '</div></div>') + '</div>';
   wdFit();
-  bindLabNav(g, g.ed, openArchWD, renderWordle, 'lw');
   $('quit').onclick = goBack;
+  if (g.wait) return;
+  bindLabNav(g, g.ed, openArchWD, renderWordle, 'lw');
   const hb = $('wd-hint'); if (hb) hb.onclick = () => { if (g.done || g.hint) return; g.hint = true; track('wordle_hint', { ed: g.ed, guesses: g.rows.length, archive: g.arch ? 1 : 0 }); wdSave(); renderWordle(); };
   ST.view.querySelectorAll('.xkb [data-ch]').forEach(b => { b.onclick = () => wdType(b.dataset.ch); });
   const del = $('wd-del'); if (del) del.onclick = wdDel;
@@ -142,7 +156,7 @@ function wdEnter() {
   const g = ST.wd; if (g.done) return;
   if (g.cur.length < 5) { toast('צריך חמש אותיות'); return; }
   /* the Hebrew words may still be loading: wait for them once, then check again */
-  if (!wdValid(g.cur) && g.cur !== g.ans && !window.HE_WORDS5 && !HEW_FAIL) { const cur = g.cur; heWordsLoad().then(() => { if (ST.wd === g && g.cur === cur && !g.done) wdEnter(); }); return; }
+  if (!wdValid(g.cur) && g.cur !== g.ans && ((!window.HE_WORDS5 && !HEW_FAIL) || !lazyHas(['bank']))) { const cur = g.cur; wdMore().then(() => { if (ST.wd === g && g.cur === cur && !g.done) wdEnter(); }); return; }
   if (!wdValid(g.cur) && g.cur !== g.ans) { toast('המילה לא נמצאה במילון. נסו מילה אחרת'); const rr = ST.view.querySelectorAll('.wrow')[g.rows.length]; if (rr) { rr.classList.remove('shake'); void rr.offsetWidth; rr.classList.add('shake'); } return; }
   g.rows.push(g.cur); g.cur = '';
   if (g.rows[g.rows.length - 1] === g.ans) { g.done = true; g.won = true; }

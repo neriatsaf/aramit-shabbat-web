@@ -2,13 +2,13 @@
    update bar, adding to the home screen, and the boot. It imports every other module */
 import './settings.js';   /* first: keeps the modules running in order */
 import { answerInGloss, rootLeak } from './rules.js';
-import { $, BETA, BYID, CN, D, KEY, NATIVE, PANEL, RAIL, S, SC, ST, STANDALONE, SYNC, VERSION, XWN, exHtml, getGlossForMode, grade, isKnown, lazyHas, load, markKnown, need, newToday, pid, restoreSc, save, short, shuffle, stopTimers, studyOk, toast, today, track, ver } from './state.js';
+import { $, BETA, BYID, CN, D, KEY, NATIVE, PANEL, RAIL, S, SC, ST, STANDALONE, SYNC, VERSION, WDN, XWD, exHtml, getGlossForMode, grade, isKnown, lazyHas, load, markKnown, need, newToday, pid, restoreSc, save, short, shuffle, stopTimers, studyOk, toast, today, track, ver } from './state.js';
 import { groupQueue, holdLabel, openPrep, pickMode, planMode, renderLearn, renderLearnReview, renderMore, renderSession, renderSessionDone, studyMode } from './learn.js';
 import { renderDict } from './dict.js';
 import { quizItems, renderQuiz, renderQuizDone, renderQuizReview, renderQuizSetup, restoreTq, startDaily } from './quiz.js';
 import { gamePool, renderBlitz, renderFill, renderGames, renderMatch } from './games.js';
 import { LOC_CHAL, dafPts, locLink, locSeedOf, locShareText, openLocChallenge, pkDafs, renderGameOver, renderLoc, renderLocIntro, renderLocOver } from './locator.js';
-import { BK, XKEY, XW_ALL, XW_TWO, archMax, lazyFor, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry } from './xw.js';
+import { BK, XKEY, XW_ALL, XW_TWO, archMax, startXWDaily, xwInit, lazyFor, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry } from './xw.js';
 import { WDC, backupDue, renderWordle, streakInfo, streakOf, wdDict, wdScore, wdShareText, wdToday, wdValid } from './wordle.js';
 import { applyBackup, applyLook, askPersist, backupText, closeSheet, idbCheck, iosHint, localDay, openSettings, openWelcome, plug, sheetOpen, syncPut, syncRedraw, syncReminder, syncState } from './settings.js';
 
@@ -32,21 +32,35 @@ window.addEventListener('popstate', ev => {
 });
 /* what each panel shows now: the value of ver when it was drawn, and the inner screen if any */
 const drawn = {};
+/* what a screen shows while its files load (1.16.1): the Wordle its empty board, the daily crossword a clean loading state
+   with its way back, any other screen "טוען..." */
+function waitPaint(tab, sub) {
+  if (tab === 'games' && sub === 'wordle') { renderWordle(true); return; }
+  if (tab === 'xw' && sub === 'board') {
+    ST.view.innerHTML = '<div class="row between"><b>תשחץ #' + xwEdition(localDay()) + '</b><button class="link" id="quit">חזרה</button></div><p class="loading">טוען את הלוח...</p>';
+    $('quit').onclick = goBack; return;
+  }
+  ST.view.innerHTML = '<p class="loading">טוען...</p>';
+}
 function fresh(tab) { const d = drawn[tab]; return !!d && d.ver === ver && !d.sub && d.day === localDay(); }
 function paint(tab) {
   const keepView = ST.view, sub = tab === R.tab ? R.sub : null;
   ST.view = PANEL[tab]; ST.view.className = 'panel'; ST.view.style.paddingBottom = '';
   const req = lazyFor(tab, sub);
   if (!lazyHas(req)) {
-    ST.view.innerHTML = '<p class="loading">טוען...</p>'; delete drawn[tab]; ST.view = keepView;
-    need(req).then(() => { if (!drawn[tab] || drawn[tab].ver !== ver) { if (tab === R.tab) render(false); else paint(tab); } },
-      () => { PANEL[tab].innerHTML = '<p class="loading">לא הצלחתי לטעון את הנתונים. בדקו את החיבור לרשת ונסו שוב.</p>'; });
+    try { waitPaint(tab, sub); } catch (e) { ST.view.innerHTML = '<p class="loading">טוען...</p>'; }
+    delete drawn[tab]; ST.view = keepView;
+    need(req, tab === R.tab ? 'high' : '').then(() => { if (!drawn[tab] || drawn[tab].ver !== ver) { if (tab === R.tab) render(false); else paint(tab); } },
+      () => {
+        PANEL[tab].innerHTML = '<p class="loading">לא הצלחתי לטעון את הנתונים. בדקו את החיבור לרשת ונסו שוב.</p>' + (sub ? '<button class="btn line wide" id="lz-back">חזרה</button>' : '');
+        const bk = PANEL[tab].querySelector('#lz-back'); if (bk) bk.onclick = goBack;
+      });
     return;
   }
   try {
     if (tab === 'dict') renderDict();
     else if (tab === 'quiz') { if (sub === 'run' && ST.quiz) renderQuiz(); else if (sub === 'done' && ST.quiz) renderQuizDone(); else if (sub === 'review' && ST.quiz) renderQuizReview(); else renderQuizSetup(); }
-    else if (tab === 'xw') { if (sub === 'board' && ST.xg) renderXW(); else if (sub === 'review' && ST.xg) renderXWReview(); else renderXWSetup(); }
+    else if (tab === 'xw') { if (sub === 'board' && ST.xg) renderXW(); else if (sub === 'board' && ST.xwWait) { startXWDaily(); if (!ST.xg) renderXWSetup(); } else if (sub === 'review' && ST.xg) renderXWReview(); else renderXWSetup(); }
     else if (tab === 'games') {
       if (sub === 'wordle') { if (!ST.wd || (!ST.wd.arch && ST.wd.day !== localDay())) ST.wd = wdToday(); if (ST.wd) renderWordle(); else renderGames(); }
       else if (sub === 'match' && ST.game) renderMatch();
@@ -161,6 +175,18 @@ function turnTo(tab) {
 })();
 
 /* ---------- the web version: offline cache and adding to the home screen ---------- */
+/* fn after the page has loaded, wait ms more, and then when the browser is idle (at most 2 s later) */
+function whenIdle(fn, wait) {
+  const idle = () => setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(() => fn(), { timeout: 2000 }); else fn(); }, wait || 0);
+  if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
+}
+/* the offline cache in two steps (1.16.1, sw.js): everything a screen waits for on install, then the extras whose absence
+   the app handles gracefully (big icons, context sentences, Hebrew guess words, the rectangular board's worker), when the
+   page asks (once its own background load is done) or by themselves on an update. The worker fetches only what is missing */
+function warmCache() {
+  if (NATIVE || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  navigator.serviceWorker.ready.then(reg => { if (reg.active) reg.active.postMessage({ type: 'warm' }); }).catch(() => { /* no offline cache */ });
+}
 let installEv = null;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IN_APP = /WhatsApp|FBAN|FBAV|Instagram|Line\/|; wv\)/.test(navigator.userAgent);
@@ -223,10 +249,12 @@ if (!NATIVE) {
       if (!w || !navigator.serviceWorker.controller || document.getElementById('upd')) return;
       updBar(() => { asked = true; w.postMessage({ type: 'skip-waiting' }); setTimeout(() => location.reload(), 3000); });
     };
-    navigator.serviceWorker.register('sw.js').then(reg => {
+    /* registered once the page has loaded and the browser is idle (1.16.1), so its install never competes with the first
+       screen or a first tap; the browser still checks for a new version on every opening */
+    whenIdle(() => navigator.serviceWorker.register('sw.js').then(reg => {
       if (reg.waiting) offer(reg.waiting);
       reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
-    }).catch(() => { /* no offline cache in this browser */ });
+    }).catch(() => { /* no offline cache in this browser */ }), 0);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!had) return;
       if (asked || (!R.sub && !sheetOpen)) location.reload(); else toast('גרסה חדשה הותקנה. היא תיטען בפתיחה הבאה');
@@ -246,16 +274,28 @@ $('btn-theme').onclick = () => {
 };
 try { history.replaceState(R, ''); } catch (e) { /* ignore */ }
 render();
-TABS.forEach(t => { if (t !== R.tab) paint(t); });
+/* the other tabs are drawn when the browser is idle, not on the way to the first screen (1.16.1); a tab whose files are not
+   in yet (the dictionary needs occ.js) waits for the background load, or is drawn when it is opened or swiped to */
+const paintRest = () => TABS.forEach(t => { if (t !== R.tab && !fresh(t) && lazyHas(lazyFor(t, null))) paint(t); });
+if ('requestIdleCallback' in window) requestIdleCallback(paintRest, { timeout: 1500 }); else setTimeout(paintRest, 300);
 if (!S.onboarded && D.concat(CN).some(isKnown)) { S.onboarded = true; save(); }
 /* a friend's challenge opens the game right away; a first visit sees the welcome on the next visit */
 if (LOC_CHAL) openLocChallenge(LOC_CHAL);
 else if (!S.onboarded) openWelcome(0);
-else if (/"open":true/.test((() => { try { return localStorage.getItem(XKEY) || ''; } catch (e) { return ''; } })())) need(XWN).then(() => { const sv = xwLoad(); if (sv && sv.open && !R.sub && !sheetOpen) { ST.xg = sv; nav('xw', 'board'); } });
-/* the files of the main screens, deferred 6 seconds and then on idle so xwInit stays outside Lighthouse's TBT window;
-   a tap on the crossword, the Wordle or a game before that loads what it needs right away (lazyWait, paint) */
-const bgLoad = () => need(['occ'].concat(XWN)).then(() => { if (!R.sub && !sheetOpen && !(drawn[R.tab] && drawn[R.tab].ver === ver)) render(false); }, () => { /* offline before the first visit ended */ });
-setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(bgLoad, { timeout: 2000 }); else bgLoad(); }, 6000);
+else if (/"open":true/.test((() => { try { return localStorage.getItem(XKEY) || ''; } catch (e) { return ''; } })())) need(XWD, 'high').then(() => { const sv = xwLoad(); if (sv && sv.open && !R.sub && !sheetOpen) { ST.xg = sv; nav('xw', 'board'); } });
+/* the files of the main screens load in the background, in two steps (1.16.1), at a low priority so a tap's file goes first:
+   1. right after the page has loaded, the Wordle's two small files (daily-boards.js, wdclues.js: about 18 KB, almost no
+      work for the processor), so the daily Wordle and the board count open at once;
+   2. after 6 seconds, the rest (occ.js, bank.js, xwclues.js), then the other tabs and the word pools of the personal
+      crossword (xwInit) each on its own idle moment, outside Lighthouse's TBT window, and then the rest of the offline cache.
+   A tap before that loads what it needs right away (lazyWait, paint) */
+const idleDo = fn => { if ('requestIdleCallback' in window) requestIdleCallback(fn, { timeout: 3000 }); else setTimeout(fn, 200); };
+/* a scope of chapters or pages (SC.by) counts every place a word appears, so occ.js comes in this first step too */
+whenIdle(() => need(WDN.concat(SC.by === 'perek' || SC.by === 'daf' ? ['occ'] : []), 'low').catch(() => { /* offline before the first visit ended */ }), 0);
+whenIdle(() => need(['occ', 'bank', 'xwclues'], 'low').then(() => {
+  if (!R.sub && !sheetOpen && !(drawn[R.tab] && drawn[R.tab].ver === ver)) render(false);
+  idleDo(() => { paintRest(); idleDo(() => { xwInit(); warmCache(); }); });
+}, () => warmCache()), 6000);
 idbCheck(lsEmpty); askPersist();
 if (SYNC) {
   if (/[?&]test\b/.test(location.search) && /[?&]syncfake\b/.test(location.search)) SYNC._test.fake();
@@ -271,8 +311,10 @@ setInterval(() => {
   render(false);
 }, 60000);
 /* a read-only look inside, for the automated tests only */
-if (/[?&]test\b/.test(location.search)) window.__t = { pools: () => { const r = { quiz: quizItems(), xw: xwPool() }; r.games = gamePool(0); r.xwSrc = xwCfg.src; r.by = SC.by; r.kind = SC.kind; return r; }, wdScore: (a, b) => wdScore(a, b), wdClues: () => window.DAILY.wordle.map(r => { const e = xwEntry(r[0], r[1]), c = WDC[xwSrc(e) + ':' + e.w] || ''; return [e.w, c, c && rootLeak(e.w, c.replace(/_+/g, ' ')), !!c && answerInGloss(e.w, c)]; }), wdShare: () => wdShareText(), streak: l => streakOf(l), streakInfo: l => streakInfo(l), hold: () => holdLabel(), grade: (w, ok, rc) => grade(BYID.get(w), ok, rc), newToday: () => newToday(), backupDue: () => backupDue(), prog: w => S.prog[pid(BYID.get(w))], known: w => isKnown(BYID.get(w)), game: () => ST.game, xw: () => ST.xg, wd: () => ST.wd, wdDict: () => [...wdDict()], wdValid: w => wdValid(w), heLoaded: () => !!window.HE_WORDS5, openDaily: day => { const b = xwDailyBoard(day); const g = xwGame(b); g.day = day; xwOpen(g); }, R: () => R, shown: () => shownTab, session: () => ST.session, edition: d => xwEdition(d || localDay()), allDaily: () => window.DAILY.boards.map((d, i) => !!xwFromRefs(d.R, d.C, d.words)).filter(x => !x).length, glossFor: (w, m) => { const e = BYID.get(w) || BK.find(b => b.w === w); return e ? getGlossForMode(e, m) : ''; }, xwTry: () => xwTry(shuffle(xwPool())), xwPool: () => xwPool(), xwCfg: () => xwCfg, xwGloss: e => getGlossForMode(e, 'crossword'), archXW: n => openArchXW(n), archWD: n => openArchWD(n), archMax: () => archMax(), openArchive: () => openArchive(), openSettings: () => openSettings(), updBar: () => updBar(() => {}), openPrep: d => openPrep(d), leak: e => { const o = xwOv(e); return !o && rootLeak(e.w, String(e.cn || e.xe ? e.s : short(e)).replace(/\s*\([^)]*\)/g, '')); }, cards: () => [...BYID.keys()], pkDafs: k => pkDafs(k), locShare: () => locShareText(), locLink: () => locLink(ST.game), locSeed: () => locSeedOf(ST.game.qs), dafPts: d => dafPts(d), xwTwo: () => XW_TWO.map(e => e.w), xwExt: () => XW_ALL.concat(XW_TWO).filter(e => e.ext).map(e => [e.w, e.m0, e.i]),
-  today: () => today(), applyBackup: o => applyBackup(o), backupText: () => backupText(), setProg: (w, p) => { S.prog[pid(BYID.get(w))] = p; save(); }, pickMode: w => pickMode({ e: BYID.get(w), isNew: false }), markKnown: w => markKnown(BYID.get(w)), studyOk: w => studyOk(BYID.get(w)), exHtml: i => exHtml(D[i]), studyMode: () => studyMode(), groupQueue: l => groupQueue(l.map(x => ({ e: BYID.get(x.w), isNew: !!x.n }))), planMode: (w, isNew) => planMode({ e: BYID.get(w), isNew: !!isNew }), nav: (t, s) => nav(t, s) };
+if (/[?&]test\b/.test(location.search)) window.__t = { pools: () => { const r = { quiz: quizItems(), xw: xwPool() }; r.games = gamePool(0); r.xwSrc = xwCfg.src; r.by = SC.by; r.kind = SC.kind; return r; }, wdScore: (a, b) => wdScore(a, b), wdClues: () => window.DAILY.wordle.map(r => { const e = xwEntry(r[0], r[1]), c = WDC[xwSrc(e) + ':' + e.w] || ''; return [e.w, c, c && rootLeak(e.w, c.replace(/_+/g, ' ')), !!c && answerInGloss(e.w, c)]; }), wdShare: () => wdShareText(), streak: l => streakOf(l), streakInfo: l => streakInfo(l), hold: () => holdLabel(), grade: (w, ok, rc) => grade(BYID.get(w), ok, rc), newToday: () => newToday(), backupDue: () => backupDue(), prog: w => S.prog[pid(BYID.get(w))], known: w => isKnown(BYID.get(w)), game: () => ST.game, xw: () => ST.xg, wd: () => ST.wd, wdDict: () => [...wdDict()], wdValid: w => wdValid(w), heLoaded: () => !!window.HE_WORDS5, openDaily: day => { const b = xwDailyBoard(day); const g = xwGame(b); g.day = day; xwOpen(g); }, R: () => R, shown: () => shownTab, session: () => ST.session, edition: d => xwEdition(d || localDay()), allDaily: () => window.DAILY.boards.map((d, i) => !!xwFromRefs(d.R, d.C, d.words)).filter(x => !x).length, glossFor: (w, m) => { const e = BYID.get(w) || BK.find(b => b.w === w); return e ? getGlossForMode(e, m) : ''; }, xwTry: () => xwTry(shuffle(xwPool())), xwPool: () => xwPool(), xwCfg: () => xwCfg, xwGloss: e => getGlossForMode(e, 'crossword'), archXW: n => openArchXW(n), archWD: n => openArchWD(n), archMax: () => archMax(), openArchive: () => openArchive(), openSettings: () => openSettings(), updBar: () => updBar(() => {}), openPrep: d => openPrep(d), leak: e => { const o = xwOv(e); return !o && rootLeak(e.w, String(e.cn || e.xe ? e.s : short(e)).replace(/\s*\([^)]*\)/g, '')); }, cards: () => [...BYID.keys()], pkDafs: k => pkDafs(k), locShare: () => locShareText(), locLink: () => locLink(ST.game), locSeed: () => locSeedOf(ST.game.qs), dafPts: d => dafPts(d), xwTwo: () => (xwInit(), XW_TWO.map(e => e.w)), xwExt: () => (xwInit(), XW_ALL.concat(XW_TWO)).filter(e => e.ext).map(e => [e.w, e.m0, e.i]),
+  today: () => today(), applyBackup: o => applyBackup(o), backupText: () => backupText(), setProg: (w, p) => { S.prog[pid(BYID.get(w))] = p; save(); }, pickMode: w => pickMode({ e: BYID.get(w), isNew: false }), markKnown: w => markKnown(BYID.get(w)), studyOk: w => studyOk(BYID.get(w)), exHtml: i => exHtml(D[i]), studyMode: () => studyMode(), groupQueue: l => groupQueue(l.map(x => ({ e: BYID.get(x.w), isNew: !!x.n }))), planMode: (w, isNew) => planMode({ e: BYID.get(w), isNew: !!isNew }), nav: (t, s) => nav(t, s),
+  /* every lazy file in and the crossword pools built (1.16.1), for tests that look at the data before a screen asked for it */
+  ready: () => need(['occ', 'bank', 'xwclues', 'daily', 'wdclues']).then(() => { xwInit(); return true; }) };
 
 /* hardware back button inside the Android app */
 try {
