@@ -3,7 +3,7 @@ import './state.js';   /* first: keeps the modules running in order */
 import { $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
 import { drillOn } from './dict.js';
 import { makeQ } from './quiz.js';
-import { dailyShareText, shareResult, mmss, openArchive, startXWDaily, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
+import { dailyShareText, shareImageCard, shareResult, mmss, openArchive, startXWDaily, xwCardData, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
 import { WKEY, backupNote, shieldNotice, startWordle, streakInfo, streakOf } from './wordle.js';
 import { closeSheet, localDay, openSheet, two } from './settings.js';
 import { R, bindInstall, goBack, installHtml, nav, render } from './main.js';
@@ -121,7 +121,7 @@ function renderLearn() {
   const slot = ST.view.querySelector('#lh-slot'); slot.insertAdjacentHTML('beforebegin', dailyCardHtml() + holdHtml()); slot.remove(); $('h-xw').onclick = startXWDaily; $('h-wd').onclick = startWordle;
   /* on the first day there is nothing in the archive yet */
   if ($('h-arch')) $('h-arch').onclick = openArchive;
-  const hs = $('h-share'); if (hs) hs.onclick = () => { const day = localDay(), d = S.settings.xwDaily, tb = xwDailyBoard(day); if (d && d.day === day && tb) shareResult(dailyShareText(tb, d.secs, d.hints || 0, d.checks || 0, day), 'crossword'); };
+  const hs = $('h-share'); if (hs) hs.onclick = () => { const day = localDay(), d = S.settings.xwDaily, tb = xwDailyBoard(day); if (d && d.day === day && tb) shareImageCard(xwCardData(tb, d.secs, d.hints || 0, xwStreak(), false)); };
   const hp = $('hold-plus'); if (hp) hp.onclick = () => { if (SC.d1 < 157) { SC.d1++; saveSc(); render(false); toast('אוחז עד דף ' + hebNum(SC.d1)); } };
   const ho = $('hold-open'); if (ho) ho.onclick = () => openPrep();
   const pd = $('prep-d'); if (pd) pd.onchange = () => { S.settings.prepDaf = +pd.value; save(); };

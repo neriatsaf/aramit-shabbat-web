@@ -5,9 +5,9 @@ import { $, APP_URL, BYID, CN, D, NATIVE, PEREKS, S, ST, WDN, bindStars, cSource
 import { wdScore, wdStatsAdd, wdStatsOf } from './core.js';
 import { dayOf } from './learn.js';
 import { DEL_SVG } from './dict.js';
-import { BK, XE, XKEYS, bindLabNav, shareResult, labNavHtml, openArchWD, shareLines, xwAns, xwEdition, xwEntry, xwSrc } from './xw.js';
+import { BK, SHARE_SVG, XE, XKEYS, bindLabNav, shareImageCard, shareResult, labNavHtml, openArchWD, shareLines, xwAns, xwEdition, xwEntry, xwSrc } from './xw.js';
 import { localDay, now, shareBackup } from './settings.js';
-import { bindInstall, goBack, installHtml, nav } from './main.js';
+import { bindInstall, bindSyncNudge, goBack, installHtml, nav, syncNudgeHtml } from './main.js';
 
 /* ---------- Wordle of the tractate (וורדל מסכת שבת): one word of five letters a day, six guesses ----------
    The word of the day comes from the list prepared in daily-boards.js, so it is the same on every device.
@@ -113,8 +113,9 @@ function renderWordle(wait) {
   ST.view.querySelectorAll('.xkb [data-ch]').forEach(b => { b.onclick = () => wdType(b.dataset.ch); });
   const del = $('wd-del'); if (del) del.onclick = wdDel;
   const en = $('wd-enter'); if (en) en.onclick = wdEnter;
-  const sh = $('wd-share'); if (sh) sh.onclick = () => shareResult(wdShareText(), 'wordle');
-  if (g.done) { bindStars(ST.view, renderWordle); bindInstall(true); }
+  const sh = $('wd-share'); if (sh) sh.onclick = () => shareImageCard(wdCardData());
+  const sht = $('wd-share-txt'); if (sht) sht.onclick = () => shareResult(wdShareText(), 'wordle');
+  if (g.done) { bindStars(ST.view, renderWordle); bindInstall(true); bindSyncNudge('wordle'); }
 }
 function wdFit() {
   const grid = $('wd-grid'); if (!grid) return;
@@ -172,17 +173,28 @@ function wdEnter() {
   }
   wdSave(); renderWordle();
 }
+function wdCardData() {
+  const g = ST.wd;
+  return {
+    type: 'wordle', ed: g.ed, arch: !!g.arch, won: !!g.won, tries: g.rows.length, hint: !!g.hint,
+    rows: g.rows.map(w => wdScore(w, g.ans)),
+    streak: g.arch ? 0 : streakOf(S.settings.wdDays)
+  };
+}
 function wdEndHtml() {
   const g = ST.wd, e = g.e, word = g.ans.split('').map(wdShow).join('');
   const def = e.cn ? e.s + '. ' + e.m0 : e.xe ? e.m0 : gloss(e);
   const src = e.cn ? cSource(e) : e.xe ? 'מונח שנוסף לאפליקציה' : countLine(e) + ', לראשונה ב' + dafName(e.a);
+  const wi = g.arch ? null : streakInfo(S.settings.wdDays);
   /* a star for an entry of the dictionary or a concept (the general terms and the bank have no place in the favourites), and
      the sentence of the Gemara where the word stands (examples.js, loaded when first needed; exHtml fills it in) */
   const star = BYID.get(pid(e)) === e ? starHtml(e) : '';
   return '<div class="wend"><p class="wres">' + (g.won ? 'פתרת ב-' + g.rows.length + ' ניסיונות' : 'הפעם לא. המילה הייתה:') + '</p>' +
     '<div class="wwrow"><b class="wword">' + esc(word) + '</b>' + star + '</div><p>' + esc(def) + '</p>' + exHtml(e) + '<p class="src">' + esc(src) + '</p>' +
-    (g.arch ? '' : streakLineHtml(streakInfo(S.settings.wdDays), 'הרצף בוורדל') + wdStatsHtml(wdStatsOf(S.settings), g.won ? g.rows.length : 0)) +
-    '<button class="btn wide" id="wd-share">שתף תוצאה</button>' + (g.arch ? '' : installHtml(true)) + '</div>';
+    (g.arch ? '' : streakLineHtml(wi, 'הרצף בוורדל') + wdStatsHtml(wdStatsOf(S.settings), g.won ? g.rows.length : 0)) +
+    '<div class="share-act"><button class="btn wide share-btn" id="wd-share">' + SHARE_SVG + '<span>שתף תוצאה</span></button>' +
+    '<button class="link share-txt" id="wd-share-txt">העתק כטקסט</button></div>' +
+    (g.arch ? '' : syncNudgeHtml(wi.n, true) + installHtml(true)) + '</div>';
 }
 /* the statistics in short: played, the share won and the best, then a bar for each number of guesses, the one of today marked */
 function wdStatsHtml(s, today) {

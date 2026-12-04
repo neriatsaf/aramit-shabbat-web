@@ -230,6 +230,32 @@ function bindInstall(soft) {
   const go = $(p + '-go'); if (go) go.onclick = () => promptInstall(where);
   const ios = $(p + '-ios'); if (ios) ios.onclick = () => { track('install_prompt_click', { where, how: 'ios' }); iosHint(true); };
 }
+/* a gentle cloud backup nudge on daily end screens when the reader has a streak of 2+ days and is not signed in */
+const SYNC_NUDGE_HIDE = 'aramit-sync-nudge-hide';
+function syncNudgeHidden() { try { return Date.now() < +(localStorage.getItem(SYNC_NUDGE_HIDE) || 0); } catch (e) { return false; } }
+function syncNudgeHtml(streak, isDaily) {
+  if (!isDaily || !(streak >= 2) || !SYNC || !SYNC.configured() || SYNC.status().user || syncNudgeHidden()) return '';
+  return '<div class="sync-nudge" id="sync-nudge">' +
+    '<p>' + streak + ' ימים ברצף! שמור על ההתקדמות והרצף בענן כדי שלא יאבדו</p>' +
+    '<div class="sn-act"><button class="btn line sn-go" id="sn-go">גיבוי עם Google</button><button class="link sn-no" id="sn-no">לא עכשיו</button></div></div>';
+}
+function bindSyncNudge(game) {
+  if (!$('sync-nudge')) return;
+  const go = $('sn-go');
+  if (go) go.onclick = () => {
+    track('sync_nudge_click', { game });
+    SYNC.signIn().then(ok => { if (ok) { track('sync_signin'); const b = $('sync-nudge'); if (b) b.remove(); } }, e => {
+      if (e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) return;
+      toast(e && e.code === 'offline' ? 'אין חיבור לרשת כרגע' : 'החיבור לגוגל לא הצליח');
+    });
+  };
+  const no = $('sn-no');
+  if (no) no.onclick = () => {
+    try { localStorage.setItem(SYNC_NUDGE_HIDE, String(Date.now() + 30 * 86400000)); } catch (e) { /* ignore */ }
+    track('sync_nudge_dismiss', { game });
+    const b = $('sync-nudge'); if (b) b.remove();
+  };
+}
 /* the bar "גרסה חדשה זמינה" floats over the bottom of the screen: screens and open sheets get room under their content for
    it (body.has-upd and --upd-h in style.css), so it never hides the end of a sheet such as the version line of settings (1.10.2) */
 function updBar(onTap) {
@@ -335,4 +361,4 @@ try {
   if (!NATIVE && 'serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.daily && S.onboarded) startDaily(); });
 } catch (e) { /* no notifications here */ }
 
-export { IN_APP, IOS, IOS_OTHER, R, bindInstall, calm, canInstall, drawn, goBack, installHtml, nav, promptInstall, render };
+export { IN_APP, IOS, IOS_OTHER, R, bindInstall, bindSyncNudge, calm, canInstall, drawn, goBack, installHtml, nav, promptInstall, render, syncNudgeHtml };

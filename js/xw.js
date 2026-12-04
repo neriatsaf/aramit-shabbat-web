@@ -7,7 +7,7 @@ import { DEL_SVG, drillOn } from './dict.js';
 import { quizCfg } from './quiz.js';
 import { renderWordle, streakLineHtml, wdFor } from './wordle.js';
 import { closeSheet, localDay, openSheet, sheetOpen, two } from './settings.js';
-import { R, bindInstall, drawn, goBack, installHtml, nav, render } from './main.js';
+import { R, bindInstall, bindSyncNudge, drawn, goBack, installHtml, nav, render, syncNudgeHtml } from './main.js';
 
 function renderGameReview() {
   const ms = ST.game.mistakes || [];
@@ -906,10 +906,30 @@ function hintsWord(h) { return !h ? 'ללא רמזים' : h === 1 ? 'רמז אח
 function dailyShareText(b, secs, hints, checks, day) {
   return shareLines(['פשיטא | תשחץ יומי #' + b.ed, 'זמן: ' + mmss(secs || 0) + ' | ' + b.words.length + ' מילים | ' + hintsWord(hints)]);
 }
+const SHARE_SVG = '<svg class="sh-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>';
+/* board silhouette for the share image: only cell kinds ('L' letter, 'K' clue, 'B' inner black, '' outside), never letters */
+function xwBoardShape(b) {
+  const N = b.R * b.C, out = new Set(), st = [];
+  for (let k = 0; k < N; k++) { const r = Math.floor(k / b.C), c = k % b.C; if (!b.L[k] && !b.K[k] && (r === 0 || c === 0 || r === b.R - 1 || c === b.C - 1)) { out.add(k); st.push(k); } }
+  while (st.length) { const k = st.pop(), r = Math.floor(k / b.C), c = k % b.C;
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= b.R || cc >= b.C) continue; const q = rr * b.C + cc; if (!b.L[q] && !b.K[q] && !out.has(q)) { out.add(q); st.push(q); } } }
+  const cells = new Array(N);
+  for (let k = 0; k < N; k++) cells[k] = b.L[k] ? 'L' : b.K[k] ? 'K' : out.has(k) ? '' : 'B';
+  return { R: b.R, C: b.C, cells };
+}
+function xwCardData(b, secs, hints, streak, arch) {
+  return { type: 'crossword', ed: b.ed || 0, arch: !!arch, secs: secs || 0, hints: hints || 0, words: b.words.length, streak: streak || 0, board: xwBoardShape(b) };
+}
+/* dynamic import: share-card.js loads only when the reader taps Share, never on initial page load */
+function shareImageCard(opts) {
+  return import('./share-card.js')
+    .then(m => m.shareCard(opts, { track, toast, url: APP_URL || (NATIVE ? '' : window.location.origin + window.location.pathname) }))
+    .catch(() => { toast('לא הצלחתי ליצור את תמונת השיתוף'); });
+}
 /* a result to share (1.12.3): on a phone the share sheet of the system (WhatsApp in one tap), else, or when the sheet is not
    there or fails, a copy to the clipboard with a short "הועתק". Closing the sheet without sending is not a failure */
 function shareResult(text, game) {
-  track('share_result', { game });
+  track('share_result', { game, format: 'text' });
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   if (navigator.share && coarse) {
     try { navigator.share({ text }).catch(e => { if (!e || e.name !== 'AbortError') copyText(text); }); return; } catch (e) { /* fall through */ }
@@ -931,24 +951,29 @@ function xwMore(e) {
   return '<br><span class="src">' + esc(countLine(e) + ', לראשונה ב' + dafName(e.a)) + '</span>';
 }
 function xwSummary() {
-  const g = ST.xg, wrong = g.done ? 0 : xwWrong(), h = g.hint.size;
+  const g = ST.xg, wrong = g.done ? 0 : xwWrong(), h = g.hint.size, isDaily = !!(g.done && g.day && !g.arch);
+  const xi = isDaily ? xwStreakInfo() : null;
   const words = g.b.words.slice().sort((x, y) => x.clue - y.clue);
   openSheet('<h2>' + (g.done ? (g.arch ? 'פתרת את מהדורה #' + g.b.ed + ' מהארכיון' : g.day ? 'פתרת את התשחץ היומי' + (g.b.anchor ? ' #' + g.b.ed : '') : 'פתרת את הלוח') : 'הלוח מלא') + '</h2>' +
     '<div class="stats"><div class="stat"><b>' + mmss(g.secs || 0) + '</b><span>זמן</span></div><div class="stat"><b>' + g.b.words.length + '</b><span>מילים</span></div><div class="stat"><b>' + h + '</b><span>רמזים</span></div></div>' +
     (wrong ? '<p class="small strong">יש בלוח ' + nWrongCells(wrong) + '. בדיקת שגיאות תסמן ' + (wrong === 1 ? 'אותה' : 'אותן') + '.</p>' : '') +
     (g.b.anchor ? '<p class="small muted">' + esc('#' + g.b.ed + ', ' + g.b.theme) + '</p>' : '') +
-    (g.done && g.day && g.b.anchor && !g.arch ? streakLineHtml(xwStreakInfo(), 'הרצף בתשחץ היומי') : '') +
+    (isDaily && g.b.anchor ? streakLineHtml(xi, 'הרצף בתשחץ היומי') : '') +
     '<div class="review xwlist">' + words.map(w => '<div' + (g.b.anchor && w === g.b.words[0] ? ' class="anc"' : '') + '><b>' + esc(w.e.w) + '</b> <span>' + esc(xwDef(w.e)) + '</span>' + xwMore(w.e) + '</div>').join('') + '</div>' +
-    (g.done ? '<button class="btn wide" id="xs-new">לוח חדש</button>' : '<button class="btn wide" id="xs-back">חזרה ללוח</button>') +
-    '<button class="btn line wide" id="xs-share">שתף תוצאה</button>' +
-    (g.done && g.day && !g.arch ? installHtml(true) : '') +
+    (g.done
+      ? '<div class="share-act"><button class="btn wide share-btn" id="xs-share">' + SHARE_SVG + '<span>שתף תוצאה</span></button><button class="link share-txt" id="xs-share-txt">העתק כטקסט</button></div>' +
+        '<button class="btn line wide" id="xs-new">לוח חדש</button>'
+      : '<button class="btn wide" id="xs-back">חזרה ללוח</button><button class="btn line wide" id="xs-share">שתף תוצאה</button>') +
+    (isDaily ? syncNudgeHtml(xi.n, true) + installHtml(true) : '') +
     '<button class="link" id="xs-close">' + (g.done ? 'סגירה' : 'יציאה מהלוח') + '</button>');
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('xs-new', () => { closeSheet(); startXW(); });
   on('xs-back', closeSheet);
-  on('xs-share', () => shareResult(xwShareText(), 'crossword'));
+  on('xs-share', () => g.done ? shareImageCard(xwCardData(g.b, g.secs, h, isDaily ? xi.n : 0, !!g.arch)) : shareResult(xwShareText(), 'crossword'));
+  on('xs-share-txt', () => shareResult(xwShareText(), 'crossword'));
   on('xs-close', () => { closeSheet(); if (!g.done) goBack(); });
   bindInstall(true);
+  bindSyncNudge('crossword');
 }
 /* copy to the clipboard, with the older route for web views that refuse the newer one */
 function copyText(text) {
@@ -1022,4 +1047,4 @@ document.addEventListener('keydown', ev => {
   else if (k === ' ') { ev.preventDefault(); const ws = ST.xg.cw[ST.xg.cur]; if (ws && ws.length > 1) { ST.xg.act = ws.find(i => i !== ST.xg.act); ST.xg._tp = null; xwPatch(); xwSaveSoon(); } }
 });
 
-export { BK, XE, dailyInit, xwcInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
+export { BK, SHARE_SVG, XE, dailyInit, xwcInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareImageCard, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCardData, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
