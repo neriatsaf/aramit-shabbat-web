@@ -153,4 +153,30 @@ function cleanBackup(d) {
     settings: Object.assign({ order: 'freq', newPerDay: 10, size: 'm' }, obj(d.settings)), schemaVersion: d.schemaVersion || 1, ev: isObj(d.ev) ? d.ev : {} };
 }
 
-export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, locMineDaf, locPerekPassages, readBackup, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf };
+/* ---------- the quiz (1.18) ---------- */
+/* a content quiz that does not ask again what it just asked: the questions come from those not in the rolling list of the
+   last ones asked (oldest first when the fresh ones run out), and the list keeps the newest RECENT_MAX ids.
+   ids: the ids in the choice; recent: the saved list (any junk is ignored); n: how many to ask; rnd: Math.random or a seeded one */
+const RECENT_MAX = 200;
+function pickFresh(ids, recent, n, rnd) {
+  rnd = rnd || Math.random;
+  const inSel = new Set(ids), rec = (Array.isArray(recent) ? recent : []).filter(i => Number.isInteger(i) && inSel.has(i));
+  const seen = new Set(rec), fresh = ids.filter(i => !seen.has(i));
+  for (let i = fresh.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = fresh[i]; fresh[i] = fresh[j]; fresh[j] = t; }
+  const take = fresh.slice(0, n);
+  for (const i of rec) { if (take.length >= n) break; if (take.indexOf(i) < 0) take.push(i); }
+  return take;
+}
+function pushRecent(recent, ids, max) {
+  max = max || RECENT_MAX;
+  const put = new Set(ids), out = (Array.isArray(recent) ? recent : []).filter(i => Number.isInteger(i) && !put.has(i)).concat(ids);
+  return out.slice(Math.max(0, out.length - max));
+}
+/* the live count of a round: right answers and the run of right answers in a row, and the longest run */
+function quizTally(z, ok) {
+  if (ok) { z.right = (z.right || 0) + 1; z.streak = (z.streak || 0) + 1; if (z.streak > (z.maxStreak || 0)) z.maxStreak = z.streak; }
+  else z.streak = 0;
+  return z;
+}
+
+export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, locMineDaf, locPerekPassages, pickFresh, pushRecent, quizTally, readBackup, RECENT_MAX, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf };

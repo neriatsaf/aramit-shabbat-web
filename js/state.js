@@ -13,7 +13,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -550,7 +550,8 @@ function restoreSc() {
     if (old.by === 'perek' && okPk(old.pereks).length) { SC.kind = 'concepts'; SC.by = 'perek'; SC.pereks = okPk(old.pereks); }
     else if (Number.isInteger(old.topic) && old.topic >= 0 && old.topic < TOPICS.length) { SC.kind = 'concepts'; SC.by = 'topic'; SC.topic = old.topic; }
   }
-  if (SC.by === 'topic' && SC.kind !== 'concepts') SC.by = 'all';
+  /* "by topic" is for concepts only: kept when the learning screen or the quiz (S.settings.qkind) asks for concepts */
+  if (SC.by === 'topic' && SC.kind !== 'concepts' && S.settings.qkind !== 'concepts') SC.by = 'all';
 }
 function inScope(e) {
   switch (SC.by) {
@@ -570,20 +571,22 @@ function inScope(e) {
   }
   return true;
 }
+/* kindOverride (1.18): the quiz keeps its own store (S.settings.qkind) and passes it here, so it never changes SC.kind of the learning screen */
 function kindList(kind) { kind = kind || SC.kind; return kind === 'words' ? D : kind === 'concepts' ? CN : D.concat(CN); }
 /* Hebrew words whose definition is the word itself teach no Aramaic: kept in the dictionary, never in study, the quiz or the games (24.11.2026) */
 const NO_STUDY = new Set(['חייב', 'מחייב']);
 function studyOk(e) { return e.cn || !NO_STUDY.has(e.w); }
 /* the size of the store as shown everywhere (dictionary, learn, quiz, settings): the entries that can be studied (owner, 30.11.2026) */
 const STUDY_N = D.filter(studyOk).length;
-function scopeItems() { return kindList().filter(e => studyOk(e) && inScope(e)); }
+function scopeItems(kindOverride) { return kindList(kindOverride).filter(e => studyOk(e) && inScope(e)); }
 function nWords(n) { return n === 1 ? 'מילה או ביטוי אחד' : n + ' מילים וביטויים'; }
 function nConcepts(n) { return n === 1 ? 'מושג אחד' : n + ' מושגים'; }
-function countLabel(items) {
+function countLabel(items, kind) {
   const c = items.filter(e => e.cn).length, w = items.length - c;
+  kind = kind || SC.kind;
   if (!items.length) return 'אין ערכים בבחירה הזו';
-  if (SC.kind === 'words') return nWords(w);
-  if (SC.kind === 'concepts') return nConcepts(c);
+  if (kind === 'words') return nWords(w);
+  if (kind === 'concepts') return nConcepts(c);
   return nWords(w) + ', ' + nConcepts(c);
 }
 function scopeLabel() {
@@ -597,17 +600,65 @@ function scopeLabel() {
   return KINDS[SC.kind] + ', ' + where;
 }
 /* the words of a chapter or a page are either all the words that appear there, or only those that appear there for the first time */
-function pkCount(k) { return kindList().filter(e => e.cn || SC.wmode === 'first' ? e.pk === k : !!(e.pkm & (1 << k))).length; }
+function pkCount(k, kindOverride) { return kindList(kindOverride).filter(e => e.cn || SC.wmode === 'first' ? e.pk === k : !!(e.pkm & (1 << k))).length; }
 /* compact (the quiz): every choice in one even grid inside its card */
-function qCard(label, inner, id) { return '<section class="qcard"' + (id ? ' id="' + id + '"' : '') + '><span class="label">' + label + '</span>' + inner + '</section>'; }
-function scopeHtml(noKind, compact) {
-  const items = scopeItems(), nf = kindList().filter(e => S.fav[pid(e)]).length, nm = kindList().filter(e => S.miss[pid(e)]).length;
-  let bys = [['all', 'הכול'], ['perek', 'לפי פרק'], ['daf', 'לפי דף (טווח דפים)']].concat(SC.kind === 'concepts' ? [['topic', 'לפי נושא']] : [], [['seen', 'מה שכבר למדתי'], ['fav', 'מועדפים (' + nf + ')'], ['miss', 'טעויות חוזרות (' + nm + ')']]);
-  if (compact) { const label = { daf: 'לפי דף', seen: 'מה שלמדתי' }; bys = bys.map(b => [b[0], label[b[0]] || b[1]]); }
+function qCard(label, inner, id) { return '<section class="qcard"' + (id ? ' id="' + id + '"' : '') + '>' + (label ? '<span class="label">' + label + '</span>' : '') + inner + '</section>'; }
+/* ---------- the picker sheet (1.18): chapters or topics in one tidy list, instead of chips spilled over the quiz setup ----------
+   o.rows: [{ v, t, n, g }] (value, text, count, group heading); o.multi: several (with "הכול" and "נקה"), else one, with
+   o.allRow for "all"; o.search: a filter on top; o.done(sel) on "אישור". Taps change the marks in place (the list keeps its scroll) */
+function pickSheet(o) {
+  let sel = o.sel.slice();
+  const row = r => '<button class="pkrow" data-v="' + r.v + '" aria-pressed="' + (sel.indexOf(r.v) >= 0) + '"' + (r.n === 0 ? ' disabled' : '') + '><span>' + esc(r.t) + '</span>' + (r.n !== undefined ? '<em>' + r.n + '</em>' : '') + '</button>';
+  let list = '', g = null;
+  if (o.allRow) list += row(o.allRow);
+  for (const r of o.rows) { if (r.g !== undefined && r.g !== g) { g = r.g; list += '<div class="pkgrp">' + esc(g) + '</div>'; } list += row(r); }
+  openSheet('<div class="row between shead"><h2>' + o.title + '</h2><button class="link" id="pk-close">סגירה</button></div>' +
+    (o.search ? '<input type="search" id="pk-q" placeholder="חיפוש" aria-label="חיפוש" autocomplete="off">' : '') +
+    (o.multi ? '<div class="pkall"><button class="chip" id="pk-all">הכול</button><button class="chip" id="pk-none">נקה</button></div>' : '') +
+    '<div class="pklist" id="pk-list">' + list + '</div><button class="btn wide pkok" id="pk-ok">אישור</button>', false);
+  const host = $('pk-list'), mark = () => host.querySelectorAll('.pkrow').forEach(b => b.setAttribute('aria-pressed', String(sel.indexOf(+b.dataset.v) >= 0)));
+  host.querySelectorAll('.pkrow').forEach(b => { b.onclick = () => {
+    const v = +b.dataset.v;
+    if (!o.multi) sel = [v]; else { const at = sel.indexOf(v); if (at >= 0) sel.splice(at, 1); else sel.push(v); }
+    mark();
+  }; });
+  const all = $('pk-all'); if (all) all.onclick = () => { sel = o.rows.filter(r => r.n !== 0).map(r => r.v); mark(); };
+  const none = $('pk-none'); if (none) none.onclick = () => { sel = []; mark(); };
+  const q = $('pk-q'); if (q) q.oninput = () => {
+    const t = norm(q.value.trim());
+    let head = null, seen = false;
+    host.childNodes.forEach(el => {
+      if (el.classList.contains('pkgrp')) { if (head) head.hidden = !seen; head = el; seen = false; return; }
+      const show = !t || +el.dataset.v < 0 || norm(el.textContent).indexOf(t) >= 0; el.hidden = !show; if (show && +el.dataset.v >= 0) seen = true;
+    });
+    if (head) head.hidden = !seen;
+  };
+  $('pk-close').onclick = closeSheet;
+  $('pk-ok').onclick = () => { closeSheet(); o.done(sel.slice().sort((x, y) => x - y)); };
+}
+/* the one line that opens a picker: what is chosen now, and ▾ */
+function pickBtn(id, label, text) { return '<button class="dpsum qpick" id="' + id + '" aria-haspopup="dialog"><span><span class="muted">' + label + ':</span> ' + esc(text) + '</span><span class="dpchg" aria-hidden="true">▾</span></button>'; }
+function pkText(pks, total) {
+  if (!pks.length) return 'כל הפרקים (' + total + ')';
+  if (pks.length === 1) return ordPk(pks[0]) + '. ' + PEREKS[pks[0]][0];
+  return pks.length <= 4 ? pks.map(ordPk).join(', ') : pks.length + ' פרקים';
+}
+/* chapters for a picker: every chapter with its count; all marked = all chapters ([]) */
+function pickPereks(cur, count, done) {
+  const rows = PEREKS.map((pk, k) => ({ v: k, t: ordPk(k) + '. ' + pk[0], n: count(k) }));
+  pickSheet({ title: 'בחירת פרקים', multi: true, rows, sel: cur, done: sel => done(sel.length >= rows.filter(r => r.n).length ? [] : sel) });
+}
+function scopeHtml(noKind, compact, kindOverride) {
+  const kind = kindOverride || SC.kind, items = scopeItems(kind), nf = kindList(kind).filter(e => S.fav[pid(e)]).length, nm = kindList(kind).filter(e => S.miss[pid(e)]).length;
+  let bys = [['all', 'הכול'], ['perek', 'לפי פרק'], ['daf', 'לפי דף (טווח דפים)']].concat(kind === 'concepts' ? [['topic', 'לפי נושא']] : [], [['seen', 'מה שכבר למדתי'], ['fav', 'מועדפים (' + nf + ')'], ['miss', 'טעויות חוזרות (' + nm + ')']]);
+  if (compact) { const label = { daf: 'לפי דף', seen: 'מה שלמדתי', miss: 'טעויות (' + nm + ')' }; bys = bys.map(b => [b[0], label[b[0]] || b[1]]); }
   let sub = '';
-  if (SC.by === 'perek') {
+  if (compact && SC.by === 'perek') sub = pickBtn('sc-pk', 'פרקים', pkText(SC.pereks, PEREKS.length));
+  else if (compact && SC.by === 'topic') sub = pickBtn('sc-topic', 'נושא', SC.topic < 0 ? 'כל הנושאים (' + TOPICS.length + ')' : TOPICS[SC.topic]);
+  else if (compact && (SC.by === 'fav' || SC.by === 'miss')) sub = '';
+  else if (SC.by === 'perek') {
     sub = '<div class="pkpick" id="sc-pk"><button class="chip" data-v="-1" aria-pressed="' + (SC.pereks.length === 0) + '">כל הפרקים</button>' +
-      PEREKS.map((pk, k) => { const n = pkCount(k); return '<button class="chip" data-v="' + k + '" aria-pressed="' + (SC.pereks.indexOf(k) >= 0) + '"' + (n ? '' : ' disabled') + '>' + ordPk(k) + '. ' + esc(pk[0]) + ' (' + n + ')</button>'; }).join('') + '</div>' +
+      PEREKS.map((pk, k) => { const n = pkCount(k, kind); return '<button class="chip" data-v="' + k + '" aria-pressed="' + (SC.pereks.indexOf(k) >= 0) + '"' + (n ? '' : ' disabled') + '>' + ordPk(k) + '. ' + esc(pk[0]) + ' (' + n + ')</button>'; }).join('') + '</div>' +
       '<p class="small muted">אפשר לסמן כמה פרקים יחד, למשל את הפרקים שכבר למדת.</p>';
   } else if (SC.by === 'daf') {
     sub = dpRangeHtml('sc', SC.d0, SC.d1, 2, 157);
@@ -616,16 +667,18 @@ function scopeHtml(noKind, compact) {
       TOPICS.map((t, k) => '<option value="' + k + '"' + (SC.topic === k ? ' selected' : '') + '>' + esc(t) + ' (' + CN.filter(c => c.t === k).length + ')</option>').join('') + '</select>';
   } else if (SC.by === 'fav') sub = '<p class="small muted">ערכים שסימנת בכוכב במילון.</p>';
   else if (SC.by === 'miss') sub = '<p class="small muted">ערכים שטעית בהם בחידון, בלימוד או במשחקים. ערך יוצא מהרשימה אחרי שתי תשובות נכונות ברצף.</p>';
-  if ((SC.by === 'perek' || SC.by === 'daf') && SC.kind !== 'concepts')
+  if ((SC.by === 'perek' || SC.by === 'daf') && kind !== 'concepts' && compact)
+    sub += '<div class="seg" id="sc-wm"><button data-v="any" aria-pressed="' + (SC.wmode !== 'first') + '">כל המופיעים</button><button data-v="first" aria-pressed="' + (SC.wmode === 'first') + '">רק לראשונה</button></div>';
+  else if ((SC.by === 'perek' || SC.by === 'daf') && kind !== 'concepts')
     sub += '<div class="field"><span class="label">אילו מילים</span><div class="seg" id="sc-wm"><button data-v="any" aria-pressed="' + (SC.wmode !== 'first') + '">כל מה שמופיע שם</button><button data-v="first" aria-pressed="' + (SC.wmode === 'first') + '">רק מה שמופיע שם לראשונה</button></div></div>';
-  if (compact) return qCard('מה לתרגל', '<div class="seg grid2 qby" id="sc-by">' + bys.map(b => '<button data-v="' + b[0] + '" aria-pressed="' + (SC.by === b[0]) + '">' + b[1] + '</button>').join('') + '</div>' +
-    (sub ? '<div class="qsub">' + sub + '</div>' : '') + '<p class="qcount" id="sc-count">' + countLabel(items) + '</p>');
+  if (compact) return '<div class="seg grid2 qby" id="sc-by">' + bys.map(b => '<button data-v="' + b[0] + '" aria-pressed="' + (SC.by === b[0]) + '">' + b[1] + '</button>').join('') + '</div>' +
+    (sub ? '<div class="qsub">' + sub + '</div>' : '') + '<p class="qcount" id="sc-count">' + countLabel(items, kind) + '</p>';
   return '<div class="field"><span class="label">מה לתרגל</span>' +
     (CN.length && !noKind ? '<div class="seg" id="sc-kind">' + ['words', 'concepts', 'both'].map(k => '<button data-v="' + k + '" aria-pressed="' + (SC.kind === k) + '">' + (k === 'both' ? 'שניהם' : KINDS[k]) + '</button>').join('') + '</div>' : '') +
     '<div class="pkpick" id="sc-by">' + bys.map(b => '<button class="chip" data-v="' + b[0] + '" aria-pressed="' + (SC.by === b[0]) + '">' + b[1] + '</button>').join('') + '</div>' + sub +
     '<p class="small strong" id="sc-count">' + countLabel(items) + '.</p></div>';
 }
-function bindScope(again) {
+function bindScope(again, kindOverride) {
   const done = () => { saveSc(); again(); };
   bindSeg('sc-kind', v => { SC.kind = v; if (SC.by === 'topic' && v !== 'concepts') SC.by = 'all'; done(); });
   bindSeg('sc-wm', v => { SC.wmode = v; done(); });
@@ -637,9 +690,13 @@ function bindScope(again) {
     done();
   }; });
   const tp = $('sc-topic');
+  /* the quiz (compact): the chapter and topic lines open the picker sheet */
+  if (pk && pk.tagName === 'BUTTON') pk.onclick = () => pickPereks(SC.pereks, k => pkCount(k, kindOverride), sel => { SC.pereks = sel; done(); });
+  if (tp && tp.tagName === 'BUTTON') tp.onclick = () => pickSheet({ title: 'בחירת נושא', allRow: { v: -1, t: 'כל הנושאים', n: CN.length }, sel: [SC.topic],
+    rows: TOPICS.map((t, k) => ({ v: k, t, n: CN.filter(c => c.t === k).length })), search: TOPICS.length > 15, done: sel => { SC.topic = sel.length ? sel[0] : -1; done(); } });
   /* the pickers change the range without drawing the choice again (that would stop a strip under the finger): only the count follows */
-  dpRangeBind('sc', SC, 2, 157, () => { saveSc(); const items = scopeItems(), c = $('sc-count');
-    if (c) c.textContent = countLabel(items) + (c.classList.contains('qcount') ? '' : '.'); const q = $('qstart'); if (q && R.tab === 'quiz') q.disabled = !quizItems().length; });
+  dpRangeBind('sc', SC, 2, 157, () => { saveSc(); const items = scopeItems(kindOverride), c = $('sc-count');
+    if (c) c.textContent = countLabel(items, kindOverride) + (c.classList.contains('qcount') ? '' : '.'); const q = $('qstart'); if (q && R.tab === 'quiz') q.disabled = !quizItems().length; });
   if (tp) tp.onchange = () => { SC.topic = +tp.value; done(); };
 }
 /* on the learning screen the choice sits behind one line that says what is being practised */
@@ -708,4 +765,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver };
+export { pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver };
