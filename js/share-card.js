@@ -330,7 +330,8 @@ async function shareCard(opts, hooks) {
   const title = opts.type === 'wordle'
     ? 'פשיטא | וורדל יומי' + (opts.ed ? ' #' + opts.ed : '')
     : 'פשיטא | התשחץ היומי' + (opts.ed ? ' #' + opts.ed : '');
-  const shareText = 'פשיטא | ' + (h.url || 'https://pshita.tsafrir.com/');
+  /* the link opens the same game at once (1.18.2): ?wordle or ?xw */
+  const shareText = 'פשיטא | ' + (h.url || 'https://pshita.tsafrir.com/' + (game === 'wordle' ? '?wordle' : '?xw'));
   const file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
 
   /* mobile / browsers supporting Web Share with files */

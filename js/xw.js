@@ -900,11 +900,13 @@ function xwAids(h) { return h ? ' (רמזים: ' + h + ')' : ', בלי רמזי�
 /* the result of the daily board, the same words the summary shares, from the record kept for the day */
 /* the result to share, short and with nothing of the solution: the game and its edition, the time, the hints,
    the streak and the address. Each line opens with a right-to-left mark, so it reads right in a chat */
-function shareLines(lines) { const link = APP_URL || (NATIVE ? '' : window.location.origin + window.location.pathname); return lines.map(x => '\u200f' + x).join('\n') + (link ? '\n' + link : ''); }
+/* q (1.18.2): the game a shared link opens at once, '?wordle' or '?xw' (main.js, DEEP); the locator keeps the plain address */
+function shareLink(q) { return APP_URL ? APP_URL + (q || '') : NATIVE ? '' : window.location.origin + window.location.pathname + (q || ''); }
+function shareLines(lines, q) { const link = shareLink(q); return lines.map(x => '\u200f' + x).join('\n') + (link ? '\n' + link : ''); }
 /* the daily board, in the clean form of 1.12.3 (for WhatsApp): the edition, then time, words and hints on one line */
 function hintsWord(h) { return !h ? 'ללא רמזים' : h === 1 ? 'רמז אחד' : h + ' רמזים'; }
 function dailyShareText(b, secs, hints, checks, day) {
-  return shareLines(['פשיטא | תשחץ יומי #' + b.ed, 'זמן: ' + mmss(secs || 0) + ' | ' + b.words.length + ' מילים | ' + hintsWord(hints)]);
+  return shareLines(['פשיטא | תשחץ יומי #' + b.ed, 'זמן: ' + mmss(secs || 0) + ' | ' + b.words.length + ' מילים | ' + hintsWord(hints)], '?xw');
 }
 const SHARE_SVG = '<svg class="sh-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>';
 /* board silhouette for the share image: only cell kinds ('L' letter, 'K' clue, 'B' inner black, '' outside), never letters */
@@ -923,7 +925,7 @@ function xwCardData(b, secs, hints, streak, arch) {
 /* dynamic import: share-card.js loads only when the reader taps Share, never on initial page load */
 function shareImageCard(opts) {
   return import('./share-card.js')
-    .then(m => m.shareCard(opts, { track, toast, url: APP_URL || (NATIVE ? '' : window.location.origin + window.location.pathname) }))
+    .then(m => m.shareCard(opts, { track, toast, url: shareLink(opts.type === 'wordle' ? '?wordle' : '?xw') }))
     .catch(() => { toast('לא הצלחתי ליצור את תמונת השיתוף'); });
 }
 /* a result to share (1.12.3): on a phone the share sheet of the system (WhatsApp in one tap), else, or when the sheet is not
@@ -939,7 +941,7 @@ function shareResult(text, game) {
 function xwShareText() {
   const g = ST.xg, h = g.hint.size, wrong = g.done ? 0 : xwWrong();
   if (g.done && g.day && g.b.anchor && !g.arch) return dailyShareText(g.b, g.secs, h, 0, g.day);
-  const link = APP_URL || (NATIVE ? '' : window.location.origin + window.location.pathname);
+  const link = shareLink('?xw');
   return 'פשיטא: הארמית של מסכת שבת\n' + (g.day ? 'תשחץ יומי' + (g.b.anchor ? ' #' + g.b.ed + ': ' + g.b.theme : '') + ', ' + g.day.split('-').reverse().join('.') : 'תשחץ') + '\n' +
     (g.done ? 'פתרתי ' : 'מילאתי ') + g.b.words.length + ' מילים ב-' + mmss(g.secs || 0) + xwAids(h, g.checks || 0) +
     (wrong ? ', ' + nWrongCells(wrong) : '') + (link ? '\n' + link : '');
@@ -1047,4 +1049,4 @@ document.addEventListener('keydown', ev => {
   else if (k === ' ') { ev.preventDefault(); const ws = ST.xg.cw[ST.xg.cur]; if (ws && ws.length > 1) { ST.xg.act = ws.find(i => i !== ST.xg.act); ST.xg._tp = null; xwPatch(); xwSaveSoon(); } }
 });
 
-export { BK, SHARE_SVG, XE, dailyInit, xwcInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareImageCard, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCardData, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
+export { BK, SHARE_SVG, XE, dailyInit, xwcInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareImageCard, shareLink, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCardData, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };

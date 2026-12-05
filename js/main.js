@@ -9,7 +9,7 @@ import { quizItems, renderQuiz, renderQuizDone, renderQuizReview, renderQuizSetu
 import { gamePool, renderBlitz, renderFill, renderGames, renderMatch } from './games.js';
 import { LOC_CHAL, dafPts, locLink, locSeedOf, locShareText, openLocChallenge, pkDafs, renderGameOver, renderLoc, renderLocIntro, renderLocOver } from './locator.js';
 import { BK, XKEY, XW_ALL, XW_TWO, archMax, startXWDaily, xwInit, lazyFor, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry } from './xw.js';
-import { WDC, backupDue, renderWordle, streakInfo, streakOf, wdDict, wdScore, wdShareText, wdToday, wdValid } from './wordle.js';
+import { WDC, backupDue, renderWordle, startWordle, streakInfo, streakOf, wdDict, wdScore, wdShareText, wdToday, wdValid } from './wordle.js';
 import { applyBackup, applyLook, askPersist, backupText, closeSheet, idbCheck, iosHint, localDay, openSettings, openWelcome, plug, sheetOpen, syncPut, syncRedraw, syncReminder, syncState } from './settings.js';
 
 /* ---------- navigation ---------- */
@@ -98,6 +98,7 @@ function render(keep) {
      stick out from under the last row of keys, so it is not drawn there (reported 24.11.2026) */
   document.body.classList.toggle('kbmode', (R.tab === 'xw' && R.sub === 'board') || (R.tab === 'games' && R.sub === 'wordle'));
   if (!(R.tab === 'xw' && R.sub === 'board') && ST.xg && ST.xg.open) { ST.xg.open = false; xwSave(); }
+  deepLeave();
   ST.view = PANEL[R.tab];
   if (!keep || !fresh(R.tab)) { paint(R.tab); if (!keep) ST.view.scrollTop = 0; }
   place(R.tab, !calm && from !== null && from !== R.tab);
@@ -288,6 +289,24 @@ if (!NATIVE) {
   }
 }
 
+/* a link from a shared result (1.18.2): ?wordle opens the daily Wordle, ?xw the daily crossword, at once, even on a first
+   visit. The parameter stays in the address while that game is open, so the analytics read it and a reload keeps the reader
+   in the game; it goes when the reader leaves for another tab or the home screen, and a first visitor meets the welcome on
+   the home screen then */
+const DEEP = /[?&]wordle\b/i.test(location.search) ? 'wordle' : /[?&]xw\b/i.test(location.search) ? 'crossword' : null;
+let deepOn = false, deepWelcome = false;
+function deepLeave() {
+  if (deepOn && !(DEEP === 'wordle' ? R.tab === 'games' && R.sub === 'wordle' : R.tab === 'xw' && R.sub === 'board')) {
+    deepOn = false;
+    const q = location.search.slice(1).split('&').filter(p => p && !/^(wordle|xw)(=|$)/i.test(p)).join('&');
+    try { history.replaceState(history.state, '', location.pathname + (q ? '?' + q : '') + location.hash); } catch (e) { /* ignore */ }
+  }
+  if (deepWelcome && R.tab === 'learn' && !R.sub) {
+    deepWelcome = false;
+    setTimeout(() => { if (!S.onboarded && !sheetOpen && R.tab === 'learn' && !R.sub) openWelcome(0); }, 0);
+  }
+}
+
 /* ---------- boot ---------- */
 let lsEmpty = false; try { lsEmpty = localStorage.getItem(KEY) === null; } catch (e) { /* storage blocked */ }
 load(); applyLook(); restoreSc(); restoreTq(); restoreXw();
@@ -299,7 +318,9 @@ $('btn-theme').onclick = () => {
   if (R.tab === 'xw' && R.sub === 'board' && ST.xg) { ST.xg._fsAt = null; xwPaint(); }
 };
 try { history.replaceState(R, ''); } catch (e) { /* ignore */ }
-render();
+/* a link to a game (DEEP) draws the game first, not the home screen: no flash of the learning screen and no tab_switch to
+   it; the home screen stays the history entry under the game, so "חזרה" leads there */
+if (!DEEP || LOC_CHAL) render();
 /* the other tabs are drawn when the browser is idle, not on the way to the first screen (1.16.1); a tab whose files are not
    in yet (the dictionary needs occ.js) waits for the background load, or is drawn when it is opened or swiped to */
 const paintRest = () => TABS.forEach(t => { if (t !== R.tab && !fresh(t) && lazyHas(lazyFor(t, null))) paint(t); });
@@ -307,6 +328,11 @@ if ('requestIdleCallback' in window) requestIdleCallback(paintRest, { timeout: 1
 if (!S.onboarded && D.concat(CN).some(isKnown)) { S.onboarded = true; save(); }
 /* a friend's challenge opens the game right away; a first visit sees the welcome on the next visit */
 if (LOC_CHAL) openLocChallenge(LOC_CHAL);
+else if (DEEP) {
+  track('deep_link_open', { game: DEEP, new_user: S.onboarded ? 0 : 1 });
+  deepOn = true; deepWelcome = !S.onboarded; if (DEEP === 'wordle') startWordle(); else startXWDaily();
+  if (R.tab === 'learn' && !R.sub) render();   /* the game could not open (no board for today): the home screen, the address cleaned, a first visit welcomed */
+}
 else if (!S.onboarded) openWelcome(0);
 else if (/"open":true/.test((() => { try { return localStorage.getItem(XKEY) || ''; } catch (e) { return ''; } })())) need(XWD, 'high').then(() => { const sv = xwLoad(); if (sv && sv.open && !R.sub && !sheetOpen) { ST.xg = sv; nav('xw', 'board'); } });
 /* the files of the main screens load in the background, in two steps (1.16.1), at a low priority so a tap's file goes first:

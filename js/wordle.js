@@ -1,7 +1,7 @@
 /* פשיטא: the Wordle of the tractate: one word of five letters a day, six guesses */
 import './xw.js';   /* first: keeps the modules running in order */
 import { norm, xwLetters } from './rules.js';
-import { $, APP_URL, BYID, CN, D, NATIVE, PEREKS, S, ST, WDN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, gloss, lazyHas, need, ordPk, pid, pkOf, save, starHtml, toast, track } from './state.js';
+import { $, BYID, CN, D, PEREKS, S, ST, WDN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, gloss, lazyHas, need, ordPk, pid, pkOf, save, starHtml, toast, track } from './state.js';
 import { wdScore, wdStatsAdd, wdStatsOf } from './core.js';
 import { dayOf } from './learn.js';
 import { DEL_SVG } from './dict.js';
@@ -204,10 +204,10 @@ function wdStatsHtml(s, today) {
     '<div class="wdist" aria-label="התפלגות הניחושים">' + s.dist.map((n, i) => '<div class="wbar' + (today === i + 1 ? ' now' : '') + '"><i>' + (i + 1) + '</i><span style="width:' + Math.max(8, Math.round(n / max * 100)) + '%">' + n + '</span></div>').join('') + '</div></div>';
 }
 function wdShareText() {
-  const g = ST.wd, link = APP_URL || (NATIVE ? '' : window.location.origin + window.location.pathname), n = streakOf(S.settings.wdDays);
+  const g = ST.wd;
   /* the clean form of 1.12.3: the edition and the tries on one line, then the squares of each guess; never the word itself */
   return shareLines(['פשיטא | וורדל יומי #' + g.ed + (g.arch ? ' (ארכיון)' : '') + ' (' + (g.won ? g.rows.length : 'X') + '/6)' + (g.hint ? ' 💡' : '')].concat(
-    g.rows.map(w => wdScore(w, g.ans).map(v => ({ g: '🟩', y: '🟨', x: '⬜' })[v]).join(''))));
+    g.rows.map(w => wdScore(w, g.ans).map(v => ({ g: '🟩', y: '🟨', x: '⬜' })[v]).join(''))), '?wordle');
 }
 /* the streak with its lifelines (🛡️), worked out afresh from the list of solved days, so it never drifts.
    Each challenge holds up to two lifelines and starts with two. One calendar day missed uses a lifeline and the streak goes on;
